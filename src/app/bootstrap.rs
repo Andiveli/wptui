@@ -109,6 +109,7 @@ fn with_dirs_and_picker_and_ports(
     let notifier = notifier_from_settings(&preferences_path);
     let startup_unix_seconds = clock.unix_seconds();
     let composer_direction = preferences::load_composer_direction(&preferences_path);
+    let composer_after_send = preferences::load_composer_after_send(&preferences_path);
     let theme = preferences::load_theme(&preferences_path);
     let mouse_capture_enabled = preferences::load_mouse_capture_enabled(&preferences_path);
     let notifications_enabled = preferences::load_notifications_enabled(&preferences_path);
@@ -204,6 +205,7 @@ fn with_dirs_and_picker_and_ports(
         composer: Composer::default(),
         composer_previews: Default::default(),
         composer_direction,
+        composer_after_send,
         theme,
         theme_choice: preferences::load_theme_choice(&preferences_path),
         theme_selector: None,

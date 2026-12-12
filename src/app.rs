@@ -150,7 +150,7 @@ pub use crate::app::message_reactions::{MessageReactionWritePort, RecordMessageR
 pub use crate::app::notifications::{
     Clock, NotificationProjection, Notifier, NotifyRustNotifier, SystemClock, now_or, unix_now,
 };
-use crate::app::preferences::ComposerDirection;
+use crate::app::preferences::{ComposerAfterSend, ComposerDirection};
 use crate::app::presence::{PresenceDiagnostics, SelectedPresence};
 pub use crate::app::presence_diagnostics_port::RawPresenceDiagnosticsPort;
 pub use crate::app::presence_subscription_port::PresenceSubscriptionPort;
@@ -295,6 +295,7 @@ pub struct App<'a> {
     pub composer: Composer<'a>,
     pub(crate) composer_previews: composer_preview::ComposerPreviews,
     pub(crate) composer_direction: ComposerDirection,
+    pub(crate) composer_after_send: ComposerAfterSend,
     pub(crate) theme: crate::ui::theme::Theme,
     pub(crate) theme_choice: theme_selector::ThemeChoice,
     pub(crate) theme_selector: Option<usize>,

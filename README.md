@@ -123,6 +123,14 @@ An existing `settings.conf` in the data directory is copied there on first use i
 file exists; the legacy file is left untouched. Set `composer_direction=rtl` or
 `composer_direction=auto` to choose the composer direction.
 
+Set `composer_after_send=exit` to leave insert mode when pressing **Enter** queues a
+message, including an attachment with a caption. The ordinary composer returns to
+message navigation; the Vim composer returns to Normal mode. This does not wait for
+WhatsApp confirmation. Empty drafts, picker selections, and submissions rejected
+before queuing do not change the mode. Saving an edited message is unaffected.
+The default is `composer_after_send=stay`, which keeps you in insert mode; missing
+or invalid values also use `stay`.
+
 ### Built-in dark themes
 
 Press **Space → a → t** (Actions → Themes) to choose **Default**, **Kanagawa**,

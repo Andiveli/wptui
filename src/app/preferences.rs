@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 const SETTINGS_FILE_NAME: &str = "settings.conf";
 const COMPOSER_DIRECTION_KEY: &str = "composer_direction";
+const COMPOSER_AFTER_SEND_KEY: &str = "composer_after_send";
 const MOUSE_KEY: &str = "mouse";
 const NOTIFICATIONS_KEY: &str = "notifications";
 const NOTIFICATION_SOUND_KEY: &str = "notification_sound";
@@ -163,6 +164,34 @@ pub(crate) fn load_composer_direction(path: &Path) -> ComposerDirection {
             match value.trim() {
                 "auto" => Some(ComposerDirection::Auto),
                 "rtl" => Some(ComposerDirection::Rtl),
+                _ => None,
+            }
+        })
+        .unwrap_or_default()
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum ComposerAfterSend {
+    #[default]
+    Stay,
+    Exit,
+}
+
+pub(crate) fn load_composer_after_send(path: &Path) -> ComposerAfterSend {
+    let Ok(contents) = fs::read_to_string(path) else {
+        return ComposerAfterSend::default();
+    };
+
+    contents
+        .lines()
+        .find_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            if key.trim() != COMPOSER_AFTER_SEND_KEY {
+                return None;
+            }
+            match value.trim() {
+                "stay" => Some(ComposerAfterSend::Stay),
+                "exit" => Some(ComposerAfterSend::Exit),
                 _ => None,
             }
         })
