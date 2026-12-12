@@ -32,6 +32,7 @@ import (
 	"context"
 	"unsafe"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/proto/waWeb"
@@ -43,6 +44,7 @@ type syncMessageDispatcher func(*events.Message)
 
 type chatSyncEvent struct {
 	chat            types.JID
+	sourceChat      types.JID
 	lastMessageTime int64
 }
 
@@ -68,7 +70,7 @@ func dispatchArchiveRefresh() {
 	})
 }
 
-func chatSyncEventFromConversation(conversation *waHistorySync.Conversation) (chatSyncEvent, bool) {
+func chatSyncEventFromConversation(client *whatsmeow.Client, conversation *waHistorySync.Conversation) (chatSyncEvent, bool) {
 	if conversation == nil {
 		return chatSyncEvent{}, false
 	}
@@ -80,7 +82,15 @@ func chatSyncEventFromConversation(conversation *waHistorySync.Conversation) (ch
 	if timestamp := conversation.GetLastMsgTimestamp(); timestamp != 0 {
 		lastMessageTime = int64(timestamp)
 	}
-	return chatSyncEvent{chat: chatJID, lastMessageTime: lastMessageTime}, true
+	// Register the same key as message ingestion, but keep the source JID
+	// for Whatsmeow to parse the original history entries.
+	event := chatSyncEvent{chat: chatJID, sourceChat: chatJID, lastMessageTime: lastMessageTime}
+	if chatJID.Server == types.HiddenUserServer {
+		if canonical, err := types.ParseJID(GetChatId(client, &chatJID, nil)); err == nil && canonical.Server == types.DefaultUserServer && !canonical.IsEmpty() {
+			event.chat = canonical
+		}
+	}
+	return event, true
 }
 
 func countSyncMessages(conversations []*waHistorySync.Conversation) int {
@@ -108,6 +118,7 @@ func dispatchAppStateSyncComplete(evt *events.AppStateSyncComplete) {
 
 func dispatchHistorySync(
 	evt *events.HistorySync,
+	client *whatsmeow.Client,
 	storeHistoricalSecrets func(context.Context, []*waHistorySync.Conversation),
 	parseWebMessage func(types.JID, *waWeb.WebMessageInfo) (*events.Message, error),
 	dispatchMessage syncMessageDispatcher,
@@ -133,7 +144,7 @@ func dispatchHistorySync(
 	// Store secrets before parsing encrypted history edits.
 	storeHistoricalSecrets(context.Background(), conversations)
 	for _, conversation := range conversations {
-		chatEvent, ok := chatSyncEventFromConversation(conversation)
+		chatEvent, ok := chatSyncEventFromConversation(client, conversation)
 		if !ok {
 			LOG_WARN("history message ignored source=history_sync reason=invalid_chat")
 			continue
@@ -154,7 +165,7 @@ func dispatchHistorySync(
 			if webMessageInfo == nil {
 				continue
 			}
-			parsed, err := parseWebMessage(chatEvent.chat, webMessageInfo)
+			parsed, err := parseWebMessage(chatEvent.sourceChat, webMessageInfo)
 			if err != nil {
 				LOG_WARN("history message ignored source=history_sync reason=parse_failed")
 				continue

@@ -5,10 +5,16 @@ import (
 	"strings"
 	"testing"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
+	"go.mau.fi/whatsmeow/proto/waCommon"
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/proto/waWeb"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestAppStateSyncCompleteOnlyAcceptsRegularPatch(t *testing.T) {
@@ -70,12 +76,52 @@ func TestChatSyncEventPreservesIdentityAndTimestamp(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := chatSyncEventFromConversation(&waHistorySync.Conversation{ID: &tc.id, LastMsgTimestamp: &tc.ts})
+			got, ok := chatSyncEventFromConversation(nil, &waHistorySync.Conversation{ID: &tc.id, LastMsgTimestamp: &tc.ts})
 			if ok != tc.ok {
 				t.Fatalf("ok = %v, want %v", ok, tc.ok)
 			}
 			if ok && (got.chat != chat || got.lastMessageTime != tc.want) {
 				t.Fatalf("chat event = %#v, want %v at %d", got, chat, tc.want)
+			}
+		})
+	}
+}
+
+func TestHistoryChatRegistrationMatchesNormalizedMessageIdentity(t *testing.T) {
+	lid := types.NewJID("123", types.HiddenUserServer)
+	pn := types.NewJID("15551234567", types.DefaultUserServer)
+	unmapped := types.NewJID("456", types.HiddenUserServer)
+	client := &whatsmeow.Client{Store: &store.Device{
+		LIDs: participantIdentityLIDStore{pnByLID: map[types.JID]types.JID{lid: pn}},
+	}}
+	for _, tc := range []struct {
+		name string
+		chat types.JID
+		want types.JID
+	}{
+		{name: "verified alias", chat: lid, want: pn},
+		{name: "unverified alias", chat: unmapped, want: unmapped},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := tc.chat.String()
+			conversation := &waHistorySync.Conversation{ID: &id, LastMsgTimestamp: proto.Uint64(42)}
+			registration, ok := chatSyncEventFromConversation(client, conversation)
+			if !ok || registration.chat != tc.want || registration.lastMessageTime != 42 {
+				t.Fatalf("registration = %#v, ok = %v; want %v at 42", registration, ok, tc.want)
+			}
+			if registration.sourceChat != tc.chat {
+				t.Fatalf("source chat = %v, want original %v", registration.sourceChat, tc.chat)
+			}
+			parsed, err := client.ParseWebMessage(registration.sourceChat, &waWeb.WebMessageInfo{
+				Key:     &waCommon.MessageKey{RemoteJID: &id},
+				Message: &waE2E.Message{Conversation: proto.String("history text")},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			messageInfo := normalizeMessageInfoWithClient(client, parsed.Info)
+			if messageInfo.Chat != registration.chat || parsed.Message.GetConversation() != "history text" {
+				t.Fatalf("message chat = %v, text = %q; want %v and original text", messageInfo.Chat, parsed.Message.GetConversation(), registration.chat)
 			}
 		})
 	}

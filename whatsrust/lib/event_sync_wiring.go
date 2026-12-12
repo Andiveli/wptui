@@ -12,7 +12,7 @@ func dispatchSyncCompleteFamily(evt *events.AppStateSyncComplete) {
 }
 
 func dispatchHistoryFamily(evt *events.HistorySync, client *whatsmeow.Client, dispatchViewOnce func(types.MessageInfo, bool)) {
-	dispatchHistorySync(evt, client.DangerousInternals().StoreHistoricalMessageSecrets, client.ParseWebMessage, func(parsed *events.Message) {
+	dispatchHistorySync(evt, client, client.DangerousInternals().StoreHistoricalMessageSecrets, client.ParseWebMessage, func(parsed *events.Message) {
 		dispatchIncomingMessage(parsed, dispatchMessageActionEvent, func(info types.MessageInfo, message *waE2E.Message, _ bool) {
 			HandleMessage(info, message, true)
 		}, dispatchViewOnce)
