@@ -246,7 +246,126 @@ impl App<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::test_support::TestApp;
+    use crate::app::test_support::{FixedClock, RecordingNotifier, TestApp};
+
+    fn composer_with_settings(settings: Option<&str>, vim: bool) -> (TestApp, wr::JID) {
+        let mut app = TestApp::with_settings_and_ports(
+            settings,
+            FixedClock::new(100),
+            RecordingNotifier::default(),
+        );
+        let chat = wr::JID::from("group@g.us".to_owned());
+        app.open_chat_by_jid(chat.clone());
+        app.selected_section = Section::Chats;
+        app.focus_pane = FocusPane::Conversation;
+        app.conversation_mode = ConversationMode::ComposerEditing;
+        app.vim_composer_mode = vim.then_some(VimComposerMode::Insert);
+        (app, chat)
+    }
+
+    #[test]
+    fn enter_applies_configured_mode_after_text_is_queued() {
+        for (settings, exit) in [
+            (None, false),
+            (Some("mouse=disable\n"), false),
+            (Some("composer_after_send=invalid\n"), false),
+            (Some("composer_after_send=stay\n"), false),
+            (Some("composer_after_send=exit\n"), true),
+        ] {
+            for vim in [false, true] {
+                let (mut app, chat) = composer_with_settings(settings, vim);
+                app.handle_terminal_paste("hello");
+
+                assert!(app.handle_composer_input(Key::k(KeyCode::Enter)));
+
+                let pending = app.pending_messages_for_chat(&chat);
+                assert!(matches!(pending.as_slice(), [msg]
+                    if matches!(&msg.message, wr::MessageContent::Text(text) if text.as_ref() == "hello")));
+                assert!(app.composer.text().is_empty());
+                let mode = if exit && !vim {
+                    ConversationMode::MessageNavigation
+                } else {
+                    ConversationMode::ComposerEditing
+                };
+                assert_eq!(
+                    app.conversation_mode, mode,
+                    "settings={settings:?}, vim={vim}"
+                );
+                assert_eq!(
+                    app.vim_composer_mode,
+                    vim.then_some(if exit {
+                        VimComposerMode::Normal
+                    } else {
+                        VimComposerMode::Insert
+                    })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn exit_applies_to_captioned_attachment_after_it_is_queued() {
+        let (mut app, chat) = composer_with_settings(Some("composer_after_send=exit\n"), false);
+        app.composer
+            .queue_attachment("photo.png".into(), wr::FileKind::Image);
+        app.handle_terminal_paste("caption");
+
+        assert!(app.handle_composer_input(Key::k(KeyCode::Enter)));
+
+        let pending = app.pending_messages_for_chat(&chat);
+        assert!(matches!(pending.as_slice(), [msg]
+            if matches!(&msg.message, wr::MessageContent::File(file)
+                if file.path.as_ref() == "photo.png" && file.caption.as_deref() == Some("caption"))));
+        assert_eq!(app.conversation_mode, ConversationMode::MessageNavigation);
+        assert!(app.composer.pending.is_empty());
+        assert!(app.composer.text().is_empty());
+    }
+
+    #[test]
+    fn exit_leaves_composer_open_on_empty_submit_or_queue_rejection() {
+        let (mut app, chat) = composer_with_settings(Some("composer_after_send=exit\n"), true);
+
+        assert!(app.handle_composer_input(Key::k(KeyCode::Enter)));
+        assert!(app.pending_messages_for_chat(&chat).is_empty());
+        assert_eq!(app.conversation_mode, ConversationMode::ComposerEditing);
+        assert_eq!(app.vim_composer_mode, Some(VimComposerMode::Insert));
+        assert!(app.composer.text().is_empty());
+
+        app.optimistic_text_send_worker.shutdown();
+        app.handle_terminal_paste("unsent");
+        assert!(app.handle_composer_input(Key::k(KeyCode::Enter)));
+
+        assert!(app.pending_messages_for_chat(&chat).is_empty());
+        assert_eq!(app.conversation_mode, ConversationMode::ComposerEditing);
+        assert_eq!(app.vim_composer_mode, Some(VimComposerMode::Insert));
+        assert_eq!(app.composer.text(), "unsent");
+        assert_eq!(
+            app.action_notice,
+            Some(crate::app::actions::ActionNotice::Unavailable(
+                "Could not send message".into(),
+            ))
+        );
+    }
+
+    #[test]
+    fn exit_does_not_apply_to_enter_in_the_mention_picker() {
+        let (mut app, chat) = composer_with_settings(Some("composer_after_send=exit\n"), false);
+        app.composer
+            .set_group_participants(vec![wr::GroupParticipant {
+                jid: "111@s.whatsapp.net".to_owned().into(),
+                phone_number: "111@s.whatsapp.net".to_owned().into(),
+                name: "Alice".into(),
+            }]);
+        app.handle_terminal_paste("hello @al");
+        assert!(app.composer.mention_picker_active());
+
+        assert!(app.handle_composer_input(Key::k(KeyCode::Enter)));
+
+        assert!(!app.composer.mention_picker_active());
+        assert_eq!(app.composer.text(), "hello @Alice ");
+        assert!(app.pending_messages_for_chat(&chat).is_empty());
+        assert_eq!(app.conversation_mode, ConversationMode::ComposerEditing);
+    }
 
     #[test]
     fn non_composer_context_is_left_for_the_central_router() {
