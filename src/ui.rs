@@ -962,6 +962,36 @@ mod action_notice_tests {
 }
 
 #[cfg(test)]
+mod connection_feedback_tests {
+    use ratatui::{Terminal, backend::TestBackend};
+
+    use super::draw_with_plan;
+    use crate::app::{
+        events::MediaRenderPlan, read_receipts::VisibilityPlan, test_support::TestApp,
+    };
+
+    #[test]
+    fn confirmed_connection_is_visible_in_the_inbox() {
+        let mut app = TestApp::new();
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        app.handle_whatsapp_event(whatsrust::Event::Connected);
+        terminal
+            .draw(|frame| {
+                draw_with_plan(
+                    frame,
+                    &mut app,
+                    &mut MediaRenderPlan::default(),
+                    &mut VisibilityPlan::default(),
+                );
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let footer: String = (0..80).map(|x| buffer[(x, 23)].symbol()).collect();
+        assert_eq!(footer.trim_end(), "WhatsApp: Connected");
+    }
+}
+
+#[cfg(test)]
 mod composer_focus_tests {
     use ratatui::{Terminal, backend::TestBackend, layout::Rect, style::Color};
 
