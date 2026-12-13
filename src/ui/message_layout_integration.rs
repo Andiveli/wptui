@@ -32,7 +32,7 @@ pub(crate) fn message_height_with_mode(
     let native = crate::ui::native_link_preview::summary(app, message, text_mode)
         .map(crate::ui::native_link_preview::OwnedSummary::from);
     let input = LayoutInput {
-        width,
+        width: text_mode.message_width(app, width),
         incoming_urls: text_mode.incoming_urls(message),
         is_selected,
         has_quote: message.info.quote_id.is_some(),
@@ -85,7 +85,7 @@ pub(crate) fn message_height_for_id(
     let input = {
         let message = app.messages.get(id).expect("cached message must exist");
         LayoutInput {
-            width,
+            width: text_mode.message_width(app, width),
             incoming_urls: text_mode.incoming_urls(message),
             is_selected,
             has_quote: message.info.quote_id.is_some(),

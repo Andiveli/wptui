@@ -8,6 +8,7 @@ const MOUSE_KEY: &str = "mouse";
 const NOTIFICATIONS_KEY: &str = "notifications";
 const NOTIFICATION_SOUND_KEY: &str = "notification_sound";
 const THEME_KEY: &str = "theme";
+const WHATSAPP_STYLE_MESSAGES_KEY: &str = "whatsapp_style_messages";
 
 pub(crate) fn load_theme(path: &Path) -> crate::ui::theme::Theme {
     load_theme_choice(path).resolve(path)
@@ -209,6 +210,26 @@ pub(crate) fn load_notifications_enabled(path: &Path) -> bool {
             }
         })
         .unwrap_or(true)
+}
+
+pub(crate) fn load_whatsapp_style_messages(path: &Path) -> bool {
+    let Ok(contents) = fs::read_to_string(path) else {
+        return false;
+    };
+    contents
+        .lines()
+        .find_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            if key.trim() != WHATSAPP_STYLE_MESSAGES_KEY {
+                return None;
+            }
+            match value.trim() {
+                "enable" => Some(true),
+                "disable" => Some(false),
+                _ => None,
+            }
+        })
+        .unwrap_or(false)
 }
 
 pub(crate) fn save_composer_direction(path: &Path, direction: ComposerDirection) -> io::Result<()> {

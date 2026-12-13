@@ -122,6 +122,9 @@ Preferences live in your OS configuration directory (`~/.config/wptui/settings.c
 An existing `settings.conf` in the data directory is copied there on first use if no config
 file exists; the legacy file is left untouched. Set `composer_direction=rtl` or
 `composer_direction=auto` to choose the composer direction.
+Set `whatsapp_style_messages=enable` and restart wptui to place your messages on
+the right and received messages on the left in conversations. The default is
+`disable`, which keeps the full-width layout. Text direction is unchanged.
 
 ### Built-in dark themes
 

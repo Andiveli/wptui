@@ -204,6 +204,7 @@ fn with_dirs_and_picker_and_ports(
         composer: Composer::default(),
         composer_previews: Default::default(),
         composer_direction,
+        whatsapp_style_messages: preferences::load_whatsapp_style_messages(&preferences_path),
         theme,
         theme_choice: preferences::load_theme_choice(&preferences_path),
         theme_selector: None,

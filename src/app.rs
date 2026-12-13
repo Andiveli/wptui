@@ -295,6 +295,7 @@ pub struct App<'a> {
     pub composer: Composer<'a>,
     pub(crate) composer_previews: composer_preview::ComposerPreviews,
     pub(crate) composer_direction: ComposerDirection,
+    pub(crate) whatsapp_style_messages: bool,
     pub(crate) theme: crate::ui::theme::Theme,
     pub(crate) theme_choice: theme_selector::ThemeChoice,
     pub(crate) theme_selector: Option<usize>,

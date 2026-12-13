@@ -224,6 +224,25 @@ pub(crate) enum MessageTextMode {
 }
 
 impl MessageTextMode {
+    pub(super) fn message_width(self, app: &App, width: usize) -> usize {
+        if self == Self::Chat && app.whatsapp_style_messages {
+            // Reserve a side gutter without reducing already narrow panes.
+            (width - width / 4).max(width.min(8))
+        } else {
+            width
+        }
+    }
+
+    pub(super) fn message_area(self, app: &App, message: &wr::Message, area: Rect) -> Rect {
+        let width = self.message_width(app, usize::from(area.width)) as u16;
+        let x = if message.info.is_from_me {
+            area.x.saturating_add(area.width - width)
+        } else {
+            area.x
+        };
+        Rect { x, width, ..area }
+    }
+
     // Historical name: chat URL presentation applies in both directions. Layout,
     // its cache key, rendering and native-card eligibility share this same gate.
     pub(crate) fn incoming_urls(self, message: &wr::Message) -> bool {
@@ -1558,6 +1577,7 @@ fn render_message(
     text_mode: MessageTextMode,
 ) {
     let window = crate::ui::native_link_preview::PaintWindow::direct(buf.area, buf.area);
+    let area = text_mode.message_area(app, message, area);
     render_message_with_window(
         buf,
         message,
@@ -1593,11 +1613,6 @@ fn render_message_with_window(
         .alignment(),
         wr::MessageContent::ViewOnceUnavailable => ratatui::layout::Alignment::Left,
     };
-    // let alignment = if message.info.is_from_me {
-    //     ratatui::layout::Alignment::Right
-    // } else {
-    //     ratatui::layout::Alignment::Left
-    // };
 
     let timestamp_text = {
         let local_time: DateTime<Local> = DateTime::from_timestamp(message.info.timestamp, 0)
@@ -1670,17 +1685,6 @@ fn render_message_with_window(
             .into_iter()
             .collect::<Vec<_>>()
     });
-    // let msg_area = area;
-    // let msg_area = if message.info.is_from_me {
-    //     let [_, b] = Layout::horizontal([Constraint::Percentage(30), Constraint::Percentage(70)])
-    //         .areas(area);
-    //     b
-    // } else {
-    //     let [a, _] = Layout::horizontal([Constraint::Percentage(70), Constraint::Percentage(30)])
-    //         .areas(area);
-    //     a
-    // };
-
     // let [sender_area, quoted_area, content_area] = Layout::vertical([
     //     Constraint::Length(1),
     //     Quote height is allocated by the active layout below.

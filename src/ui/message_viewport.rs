@@ -83,6 +83,8 @@ pub(super) fn render(
             counts.receipt_candidates = counts.receipt_candidates.saturating_add(1);
             viewport_anchor.get_or_insert((i, y));
             visibility_plan.record_visible_message(&item);
+            let message_area = text_mode.message_area(app, &item, list_area);
+            let message_offset = message_area.x - list_area.x;
             let visible_top = max(top, list_area.top() as isize) as u16;
             let visible_bottom = min(bottom, list_area.bottom() as isize) as u16;
             if visible_bottom > visible_top {
@@ -90,9 +92,9 @@ pub(super) fn render(
                     .messages
                     .push(crate::app::mouse_input::MessageHit {
                         area: Rect::new(
-                            list_area.left(),
+                            message_area.x,
                             visible_top,
-                            list_area.width,
+                            message_area.width,
                             visible_bottom - visible_top,
                         ),
                         id: item_id.clone(),
@@ -104,8 +106,10 @@ pub(super) fn render(
             let media_start = app.mouse_hit_map.media.len();
 
             if too_low || too_high {
-                let item_area = Rect::new(0, 0, width as u16, height as u16);
-                let mut buf = Buffer::empty(item_area);
+                // Keep the scratch buffer in list coordinates so native media
+                // and clipped hit regions need only the existing translation.
+                let mut buf = Buffer::empty(Rect::new(0, 0, width as u16, height as u16));
+                let item_area = Rect::new(message_offset, 0, message_area.width, height as u16);
 
                 let available_top = max(top, list_area.top() as isize) as u16;
                 let available_bottom = min(bottom, list_area.bottom() as isize) as u16;
@@ -181,7 +185,11 @@ pub(super) fn render(
                                 + author_group.stack_height() as u16;
                             let inject = mapped_area.y > first_row
                                 && mapped_area.y < first_row + preview_height(&data.kind) as u16;
-                            (inject, first_row, if is_selected { 2 } else { 0 })
+                            (
+                                inject,
+                                first_row,
+                                message_offset + if is_selected { 2 } else { 0 },
+                            )
                         }
                         _ => (false, 0, 0),
                     };
@@ -217,10 +225,9 @@ pub(super) fn render(
                     counts.media_rows = counts.media_rows.saturating_add(1);
                 }
                 let item_area = Rect {
-                    x: list_area.left(),
                     y: top as u16,
-                    width: width as u16,
                     height: height as u16,
+                    ..message_area
                 };
 
                 render_message_with_window(
