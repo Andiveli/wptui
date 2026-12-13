@@ -12,6 +12,57 @@ pub enum MessageActionPersistence {
     Reconciled,
 }
 
+#[cfg(test)]
+mod tests {
+    use std::{sync::mpsc, thread, time::Duration};
+
+    use super::{DATABASE_WRITE_LOCK, MessageAction, MessageActionKind, MessageActionPersistence};
+    use crate::db::{DatabaseHandler, open_database};
+    use rusqlite::TransactionBehavior;
+    use whatsrust as wr;
+
+    #[test]
+    fn record_waits_for_writer_before_checking_schema() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history-sync.db");
+        let mut recorder = DatabaseHandler::new(&path);
+        recorder.init();
+        let mut writer = open_database(&path);
+        let (ready, writer_started) = mpsc::channel();
+        let chat = wr::JID::from("chat@example.test".to_owned());
+        let action = MessageAction {
+            action_id: "history-delete".into(),
+            target_message_id: "target".into(),
+            chat: chat.clone(),
+            sender: chat,
+            kind: MessageActionKind::Delete,
+            occurred_at: 1,
+            arrival_order: 1,
+        };
+
+        let result = thread::scope(|scope| {
+            scope.spawn(move || {
+                let _write_lock = DATABASE_WRITE_LOCK.lock().unwrap();
+                let transaction = writer
+                    .transaction_with_behavior(TransactionBehavior::Exclusive)
+                    .unwrap();
+                ready.send(()).unwrap();
+                // Outlast the recorder's two-second SQLite busy timeout.
+                thread::sleep(Duration::from_secs(3));
+                transaction.commit().unwrap();
+            });
+            writer_started.recv().unwrap();
+            recorder.record_message_action(&action)
+        });
+
+        assert_eq!(result, MessageActionPersistence::Inserted);
+        assert_eq!(
+            recorder.record_message_action(&action),
+            MessageActionPersistence::DuplicateActionID
+        );
+    }
+}
+
 pub(super) fn record(db: &mut Connection, action: &MessageAction) -> MessageActionPersistence {
     schema::prepare_legacy_forwarding_schema(db);
     let kind = action_kind(&action.kind);
