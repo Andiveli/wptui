@@ -64,13 +64,13 @@ mod tests {
 }
 
 pub(super) fn record(db: &mut Connection, action: &MessageAction) -> MessageActionPersistence {
-    schema::prepare_legacy_forwarding_schema(db);
     let kind = action_kind(&action.kind);
     let replacement = match &action.kind {
         MessageActionKind::Edit { replacement } => Some(replacement.as_ref()),
         MessageActionKind::Delete => None,
     };
     let _write_lock = DATABASE_WRITE_LOCK.lock().unwrap();
+    schema::prepare_legacy_forwarding_schema(db);
     let transaction = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .unwrap();
