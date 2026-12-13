@@ -21,7 +21,7 @@ use crate::app::{
     actions::{ConversationMode, FocusPane},
     events::MediaRenderPlan,
     read_receipts::VisibilityPlan,
-    test_support::TestApp,
+    test_support::{FixedClock, RecordingNotifier, TestApp},
 };
 
 fn pixels(rgb: [u8; 3]) -> DynamicImage {
@@ -113,6 +113,71 @@ fn draw_with_picker(
         })
         .unwrap();
     (terminal.backend().buffer().clone(), visibility)
+}
+
+#[test]
+fn whatsapp_style_message_alignment_is_opt_in() {
+    for (settings, enabled) in [
+        (None, false),
+        (Some("whatsapp_style_messages=disable\n"), false),
+        (Some("whatsapp_style_messages=invalid\n"), false),
+        (Some("whatsapp_style_messages=enable\n"), true),
+    ] {
+        let mut app = TestApp::with_settings_and_ports(
+            settings,
+            FixedClock::new(1_700_000_000),
+            RecordingNotifier::default(),
+        );
+        let chat: wr::JID = "alignment@example.test".to_owned().into();
+        for (index, (name, text, sent)) in [
+            ("outgoing", "◊ outgoing", true),
+            ("incoming", "◆ incoming", false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            app.add_message(wr::Message {
+                info: wr::MessageInfo {
+                    id: name.to_owned().into(),
+                    chat: chat.clone(),
+                    sender: format!("{name}@example.test").into(),
+                    timestamp: 1_700_000_000 + index as i64,
+                    is_from_me: sent,
+                    mentions_self: false,
+                    quote_id: None,
+                    read_by: 0,
+                    forwarding: Default::default(),
+                },
+                message: wr::MessageContent::Text(text.into()),
+            });
+        }
+        app.open_chat = Some(chat);
+        let width = 80;
+        let (buffer, _) = draw(&mut app, width, 20);
+        for (name, marker, sent) in [("outgoing", "◊", true), ("incoming", "◆", false)] {
+            let id: wr::MessageId = name.to_owned().into();
+            let area = app
+                .mouse_hit_map
+                .messages
+                .iter()
+                .find(|hit| hit.id == id)
+                .expect("both messages are visible")
+                .area;
+            let (x, y) = (0..buffer.area.height)
+                .flat_map(|y| (0..width).map(move |x| (x, y)))
+                .find(|&cell| buffer[cell].symbol() == marker)
+                .unwrap_or_else(|| panic!("missing rendered message: {name}"));
+            assert!((area.left()..area.right()).contains(&x), "{name}: {area:?}");
+            assert!((area.top()..area.bottom()).contains(&y), "{name}: {area:?}");
+            if enabled && sent {
+                assert!(area.left() > 0, "outgoing message must shift right");
+                assert_eq!(area.right(), width);
+            } else {
+                assert_eq!(area.left(), 0);
+                assert_eq!(area.right() < width, enabled, "{name}: {settings:?}");
+            }
+        }
+    }
 }
 
 fn colored_run(buffer: &ratatui::buffer::Buffer, color: Color) -> Vec<u16> {
