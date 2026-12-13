@@ -75,6 +75,7 @@ pub fn evaluate_availability(
             ContextualAction::Quit
                 | ContextualAction::ContactInfo
                 | ContextualAction::ToggleNotifications
+                | ContextualAction::ToggleWhatsAppMessageLayout
                 | ContextualAction::Themes
         )
     ) {
@@ -169,6 +170,7 @@ pub enum ContextualAction {
     ViewAttachment,
     GoToReference,
     ToggleNotifications,
+    ToggleWhatsAppMessageLayout,
     Themes,
     Quit,
 }
@@ -192,7 +194,7 @@ pub enum ContextualScope {
     Global,
 }
 
-pub const CONTEXTUAL_ACTION_METADATA: [ContextualActionMetadata; 28] = [
+pub const CONTEXTUAL_ACTION_METADATA: [ContextualActionMetadata; 29] = [
     m(
         ContextualAction::Starred,
         "Starred",
@@ -372,6 +374,13 @@ pub const CONTEXTUAL_ACTION_METADATA: [ContextualActionMetadata; 28] = [
         ContextualAction::ToggleNotifications,
         "Notifications: On",
         'n',
+        ContextualScope::Global,
+        ImplementationStatus::Implemented,
+    ),
+    m(
+        ContextualAction::ToggleWhatsAppMessageLayout,
+        "WhatsApp message layout: Off",
+        'w',
         ContextualScope::Global,
         ImplementationStatus::Implemented,
     ),

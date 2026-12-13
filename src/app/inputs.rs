@@ -476,6 +476,7 @@ impl App<'_> {
             | AppAction::ToggleShortcutPopup
             | AppAction::ToggleComposerDirection
             | AppAction::ToggleNotifications
+            | AppAction::ToggleWhatsAppMessageLayout
             | AppAction::PlannedLeaderAction(_)) => {
                 self.dispatch_lifecycle_settings_action(action)
                     .expect("lifecycle/settings action family must be handled by its dispatcher");
@@ -824,6 +825,7 @@ mod tests {
         let global_actions = [
             ContextualAction::Quit,
             ContextualAction::ToggleNotifications,
+            ContextualAction::ToggleWhatsAppMessageLayout,
             ContextualAction::Themes,
         ];
         for action in global_actions {

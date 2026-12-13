@@ -172,6 +172,7 @@ impl App<'_> {
             | AppAction::ToggleShortcutPopup
             | AppAction::ToggleComposerDirection
             | AppAction::ToggleNotifications
+            | AppAction::ToggleWhatsAppMessageLayout
             | AppAction::PlannedLeaderAction(_)
             | AppAction::ViewMessage
             | AppAction::DownloadMessage

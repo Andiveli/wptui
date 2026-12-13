@@ -560,6 +560,21 @@ impl App<'_> {
         self.notifications_enabled = next;
     }
 
+    pub(crate) fn toggle_whatsapp_message_layout(&mut self) {
+        let next = !self.whatsapp_style_messages;
+        if let Err(error) = preferences::save_whatsapp_style_messages(&self.preferences_path, next)
+        {
+            self.unavailable(&format!(
+                "Could not persist WhatsApp message layout: {error}"
+            ));
+            return;
+        }
+        self.whatsapp_style_messages = next;
+        // Heights are keyed by width, but the previous viewport geometry is stale.
+        self.message_height_cache.mark_layout_changed();
+        self.message_list_state.viewport_anchor = None;
+    }
+
     pub(crate) fn toggle_composer_direction(&mut self) {
         let next = self.composer_direction.toggle();
         if let Err(error) =

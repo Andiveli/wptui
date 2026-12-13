@@ -233,6 +233,10 @@ fn whatsapp_message_layout_action_applies_immediately_and_persists() {
 
     let original = columns(&mut app);
     let path = app.preferences_path.clone();
+    press(&mut app, 'w');
+    assert!(app.contextual_menu.is_none());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), unrelated);
+    assert_eq!(columns(&mut app), original, "bare w must not toggle layout");
     for (label, setting) in [
         ("WhatsApp message layout: Off", "enable"),
         ("WhatsApp message layout: On", "disable"),
@@ -240,6 +244,7 @@ fn whatsapp_message_layout_action_applies_immediately_and_persists() {
         open_actions(&mut app, label);
         press(&mut app, 'w');
         assert!(app.contextual_menu.is_none());
+        assert_eq!(app.focus_pane, FocusPane::SectionRail);
         let painted = columns(&mut app);
         if setting == "enable" {
             assert!(
@@ -255,6 +260,20 @@ fn whatsapp_message_layout_action_applies_immediately_and_persists() {
             format!("{unrelated}whatsapp_style_messages={setting}\n")
         );
     }
+    open_actions(&mut app, "WhatsApp message layout: Off");
+    // The fixture's settings directory is not a writable settings file.
+    app.preferences_path = path.parent().unwrap().to_path_buf();
+    press(&mut app, 'w');
+    assert!(matches!(
+        &app.action_notice,
+        Some(crate::app::actions::ActionNotice::Unavailable(text))
+            if text.starts_with("Could not persist WhatsApp message layout:")
+    ));
+    assert_eq!(columns(&mut app), original);
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        format!("{unrelated}whatsapp_style_messages=disable\n")
+    );
     open_actions(&mut app, "WhatsApp message layout: Off");
 }
 

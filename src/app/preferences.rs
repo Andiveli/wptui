@@ -253,6 +253,15 @@ pub(crate) fn save_notifications_enabled(path: &Path, enabled: bool) -> io::Resu
     )
 }
 
+pub(crate) fn save_whatsapp_style_messages(path: &Path, enabled: bool) -> io::Result<()> {
+    save_setting(
+        path,
+        WHATSAPP_STYLE_MESSAGES_KEY,
+        if enabled { "enable" } else { "disable" },
+        SettingUpdate::AllAtomic,
+    )
+}
+
 enum SettingUpdate {
     First,
     AllAtomic,

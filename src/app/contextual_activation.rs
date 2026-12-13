@@ -74,6 +74,13 @@ impl App<'_> {
                 "Notifications: Off"
             };
         }
+        if self.whatsapp_style_messages
+            && let Some(row) = rows
+                .iter_mut()
+                .find(|row| row.action_token == ContextualAction::ToggleWhatsAppMessageLayout)
+        {
+            row.display_label = "WhatsApp message layout: On";
+        }
         if let Some(row) = rows
             .iter_mut()
             .find(|row| row.action_token == ContextualAction::MarkRead)
@@ -175,6 +182,7 @@ fn contextual_action_to_app_action(action: ContextualAction) -> AppAction {
         ContextualAction::Attach => AppAction::AttachFile,
         ContextualAction::CreateStatus => AppAction::StartStatusComposition,
         ContextualAction::ToggleNotifications => AppAction::ToggleNotifications,
+        ContextualAction::ToggleWhatsAppMessageLayout => AppAction::ToggleWhatsAppMessageLayout,
         ContextualAction::Quit => AppAction::Quit,
         _ => AppAction::PlannedLeaderAction(
             crate::app::contextual_actions::CONTEXTUAL_ACTION_METADATA

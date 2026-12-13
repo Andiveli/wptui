@@ -19,6 +19,7 @@ pub enum AppAction {
     ToggleShortcutPopup,
     ToggleComposerDirection,
     ToggleNotifications,
+    ToggleWhatsAppMessageLayout,
     StartVimComposer,
     PlannedLeaderAction(&'static str),
     FocusNext,
