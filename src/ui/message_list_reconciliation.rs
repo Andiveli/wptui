@@ -4,7 +4,8 @@ use whatsrust as wr;
 use crate::app::App;
 
 use super::{
-    AuthorGroupContext, MessageTextMode, message_layout_integration, spacing_after_message,
+    AuthorGroupContext, MessageTextMode, message_layout_integration,
+    message_list_state::ChatReflow, spacing_after_message,
 };
 
 const SELECTION_PADDING: usize = 4;
@@ -33,8 +34,21 @@ pub(super) fn reconcile(
         app.message_list_state.selected = selected;
     }
 
-    let width = list_area.width as isize;
     let divider_after = unread_count.checked_sub(1);
+    let reflowed_viewport = if text_mode == MessageTextMode::Chat {
+        app.message_list_state
+            .chat_reflow
+            .take()
+            .map(|hint| reflow_chat(app, list_area, items, author_groups, divider_after, hint))
+    } else {
+        None
+    };
+    app.message_list_state.selected_message = selected.map(|index| items[index].clone());
+    if let Some(viewport) = reflowed_viewport {
+        return viewport;
+    }
+
+    let width = list_area.width as isize;
     let previous_offset = app.message_list_state.offset;
     let mut previous_anchor = app
         .message_list_state
@@ -57,11 +71,6 @@ pub(super) fn reconcile(
         anchor.y = anchor.y.saturating_add(bottom_delta);
         anchor.bottom = list_area.bottom();
     }
-
-    app.message_list_state.selected_message = app
-        .message_list_state
-        .selected
-        .map(|selected| items[selected].clone());
 
     if let Some(selected) = app
         .message_list_state
@@ -164,6 +173,86 @@ pub(super) fn reconcile(
             0,
             list_area.bottom() as isize + app.message_list_state.offset as isize,
         ))
+}
+
+fn reflow_chat(
+    app: &mut App,
+    list_area: Rect,
+    items: &[wr::MessageId],
+    author_groups: &[AuthorGroupContext],
+    divider_after: Option<usize>,
+    hint: ChatReflow,
+) -> (usize, isize) {
+    let anchored = match hint {
+        ChatReflow::Anchored(anchor) => {
+            let index = if items.get(anchor.index) == Some(&anchor.message_id) {
+                Some(anchor.index)
+            } else {
+                items.iter().position(|id| *id == anchor.message_id)
+            };
+            index.map(|index| (index, anchor.y.saturating_sub(anchor.bottom as isize)))
+        }
+        ChatReflow::SelectedOrLatest => None,
+    };
+    let (index, relative_bottom) = anchored.unwrap_or_else(|| {
+        let selected_index = app
+            .message_list_state
+            .get_selected_message()
+            .and_then(|selected| items.iter().position(|id| *id == selected));
+        (selected_index.unwrap_or(0), 0)
+    });
+    let bottom = list_area.bottom() as isize;
+    if index == 0 && relative_bottom == 0 {
+        app.message_list_state.offset = 0;
+        return (0, bottom);
+    }
+
+    let selected = app.message_list_state.selected;
+    let width = usize::from(list_area.width);
+    let height = |app: &mut App, index: usize| {
+        message_layout_integration::message_height_for_id(
+            &items[index],
+            width,
+            selected == Some(index),
+            author_groups[index],
+            app,
+            MessageTextMode::Chat,
+        )
+    };
+    let anchor_height = height(app, index);
+    if anchor_height == 0 {
+        app.message_list_state.offset = 0;
+        return (0, bottom);
+    }
+    // Keep at least one row of the anchor visible even if wrapping or pane height changed.
+    let relative_bottom = relative_bottom.clamp(
+        1 - list_area.height as isize,
+        anchor_height.saturating_sub(1).min(isize::MAX as usize) as isize,
+    );
+    // Only remeasure rows newer than the anchor, in the same geometry as paint.
+    let gap_after = |i| {
+        spacing_after_message(i, author_groups, selected) + usize::from(divider_after == Some(i))
+    };
+    let max_offset = isize::MAX as usize - usize::from(list_area.bottom());
+    let distance = (0..index)
+        .fold(0usize, |distance, i| {
+            distance
+                .saturating_add(height(app, i))
+                .saturating_add(gap_after(i))
+        })
+        .min(max_offset);
+    let offset = distance
+        .saturating_add_signed(relative_bottom)
+        .min(max_offset);
+    app.message_list_state.offset = offset;
+    let latest_bottom = bottom + offset as isize;
+    let y = latest_bottom - distance as isize;
+    if index > 0 && y.saturating_add(gap_after(index - 1) as isize) < bottom {
+        // Newer rows now intersect the viewport too; let paint start from the latest.
+        (0, latest_bottom)
+    } else {
+        (index, y)
+    }
 }
 
 fn reconciled_index(

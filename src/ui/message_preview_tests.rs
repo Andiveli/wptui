@@ -4,7 +4,7 @@ use image::{DynamicImage, ImageBuffer, Rgba};
 use ratatui::{
     Terminal,
     backend::TestBackend,
-    crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers},
+    crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind},
     layout::{Rect, Size},
     style::Color,
 };
@@ -211,6 +211,17 @@ fn whatsapp_message_layout_action_applies_immediately_and_persists() {
         press(app, ' ');
         press(app, 'a');
         let (rows, _) = app.contextual_menu.as_ref().expect("Space+a opens Actions");
+        let trailing_shortcuts: Vec<_> = rows
+            .iter()
+            .rev()
+            .take(3)
+            .map(|row| row.display_shortcut)
+            .collect();
+        assert_eq!(
+            trailing_shortcuts,
+            ['w', 't', 'q'],
+            "keep Quit and Themes before the new row"
+        );
         let mut rows = rows.iter().filter(|row| row.display_shortcut == 'w');
         let row = rows
             .next()
@@ -275,6 +286,80 @@ fn whatsapp_message_layout_action_applies_immediately_and_persists() {
         format!("{unrelated}whatsapp_style_messages=disable\n")
     );
     open_actions(&mut app, "WhatsApp message layout: Off");
+}
+
+#[test]
+fn whatsapp_message_layout_action_keeps_mouse_scrolled_history_visible() {
+    let mut app = TestApp::with_settings_and_ports(
+        Some("whatsapp_style_messages=enable\n"),
+        FixedClock::new(1_700_000_000),
+        RecordingNotifier::default(),
+    );
+    let chat: wr::JID = "wrapped@example.test".to_owned().into();
+    for index in 0..24 {
+        let mut message = crate::app::test_support::message(
+            &chat,
+            &format!("wrapped-{index}"),
+            1_700_000_000 + index,
+        );
+        message.message = wr::MessageContent::Text("word ".repeat(30).into());
+        app.add_message(message);
+    }
+    app.open_chat = Some(chat.clone());
+    app.focus_pane = FocusPane::Conversation;
+    let redraw = |app: &mut TestApp| {
+        app.mouse_hit_map = Default::default();
+        app.mouse_hit_map.chat = Some(chat.clone());
+        draw(app, 20, 12).0
+    };
+    redraw(&mut app);
+    for _ in 0..150 {
+        if app.mouse_hit_map.scroll_up_remaining == Some(0) {
+            break;
+        }
+        app.on_terminal_event(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::ScrollUp,
+            column: 5,
+            row: 5,
+            modifiers: KeyModifiers::NONE,
+        }));
+        redraw(&mut app);
+    }
+    assert_eq!(app.mouse_hit_map.scroll_up_remaining, Some(0));
+    let visible = app
+        .mouse_hit_map
+        .messages
+        .first()
+        .expect("scrolled message is visible")
+        .id
+        .clone();
+    assert_ne!(visible.as_ref(), "wrapped-23", "must be scrolled back");
+    for key in [' ', 'a', 'w'] {
+        app.on_terminal_event(Event::Key(KeyEvent::new(
+            KeyCode::Char(key),
+            KeyModifiers::NONE,
+        )));
+    }
+    let painted = redraw(&mut app);
+    assert!(
+        app.mouse_hit_map
+            .messages
+            .iter()
+            .any(|hit| hit.id == visible),
+        "reflow must keep the scrolled message visible"
+    );
+    assert!(
+        painted
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>()
+            .contains("word")
+    );
+    assert_eq!(
+        std::fs::read_to_string(&app.preferences_path).unwrap(),
+        "whatsapp_style_messages=disable\n",
+    );
 }
 
 #[test]

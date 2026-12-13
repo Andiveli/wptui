@@ -2209,6 +2209,9 @@ fn render_message_items(
 
     if items.is_empty() {
         app.message_list_state.select(None);
+        if text_mode == MessageTextMode::Chat {
+            app.message_list_state.chat_reflow = None;
+        }
         return Some(());
     }
 

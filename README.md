@@ -122,8 +122,8 @@ Preferences live in your OS configuration directory (`~/.config/wptui/settings.c
 An existing `settings.conf` in the data directory is copied there on first use if no config
 file exists; the legacy file is left untouched. Set `composer_direction=rtl` or
 `composer_direction=auto` to choose the composer direction.
-Press **Space → a → w** in the TUI to toggle **WhatsApp message layout** from the
-Actions menu. The row shows **Off** or **On**, and the change is saved and applied
+From **Chats**, press **Space → a → w** to toggle **WhatsApp message layout** from
+the Actions menu. The row shows **Off** or **On**, and the change is saved and applied
 immediately without restarting. When on, your messages appear on the right and
 received messages on the left. Off is the default and keeps the full-width layout.
 Text direction is unchanged.

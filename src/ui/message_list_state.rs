@@ -11,6 +11,12 @@ pub(crate) struct ViewportAnchor {
     pub(crate) bottom: u16,
 }
 
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub(crate) enum ChatReflow {
+    Anchored(ViewportAnchor),
+    SelectedOrLatest,
+}
+
 #[derive(Debug, Default, Clone, Eq, PartialEq, Hash)]
 pub struct MessageListState {
     pub selected: Option<usize>,
@@ -18,6 +24,7 @@ pub struct MessageListState {
     pub(crate) selected_message: Option<wr::MessageId>,
     pub update_selected: bool,
     pub(crate) viewport_anchor: Option<ViewportAnchor>,
+    pub(crate) chat_reflow: Option<ChatReflow>,
     pub(crate) media_fronts: Vec<(wr::MessageId, usize)>,
     pub(crate) media_members: Vec<(wr::MessageId, Vec<wr::MessageId>)>,
 }
@@ -27,11 +34,25 @@ impl MessageListState {
         self.selected_message.clone()
     }
 
+    pub(crate) fn reflow_chat_layout(&mut self) {
+        let anchor = self.viewport_anchor.take();
+        if self.offset == 0 {
+            self.chat_reflow = None;
+        } else if self.chat_reflow.is_none() {
+            self.chat_reflow = Some(
+                anchor
+                    .filter(|anchor| anchor.offset == self.offset)
+                    .map_or(ChatReflow::SelectedOrLatest, ChatReflow::Anchored),
+            );
+        }
+    }
+
     pub fn set_selected_message(&mut self, msg_id: wr::MessageId) {
         self.selected_message = Some(msg_id);
         self.selected = None;
         self.update_selected = false;
         self.viewport_anchor = None;
+        self.chat_reflow = None;
     }
 
     pub fn follow_latest(&mut self, message_id: wr::MessageId) {
@@ -40,6 +61,7 @@ impl MessageListState {
         self.offset = 0;
         self.update_selected = false;
         self.viewport_anchor = None;
+        self.chat_reflow = None;
     }
 
     pub fn reset(&mut self) {
@@ -48,6 +70,7 @@ impl MessageListState {
         self.selected_message = None;
         self.update_selected = false;
         self.viewport_anchor = None;
+        self.chat_reflow = None;
         self.media_fronts.clear();
         self.media_members.clear();
     }

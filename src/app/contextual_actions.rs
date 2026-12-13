@@ -378,13 +378,6 @@ pub const CONTEXTUAL_ACTION_METADATA: [ContextualActionMetadata; 29] = [
         ImplementationStatus::Implemented,
     ),
     m(
-        ContextualAction::ToggleWhatsAppMessageLayout,
-        "WhatsApp message layout: Off",
-        'w',
-        ContextualScope::Global,
-        ImplementationStatus::Implemented,
-    ),
-    m(
         ContextualAction::Quit,
         "Quit",
         'q',
@@ -395,6 +388,13 @@ pub const CONTEXTUAL_ACTION_METADATA: [ContextualActionMetadata; 29] = [
         ContextualAction::Themes,
         "Themes",
         't',
+        ContextualScope::Global,
+        ImplementationStatus::Implemented,
+    ),
+    m(
+        ContextualAction::ToggleWhatsAppMessageLayout,
+        "WhatsApp message layout: Off",
+        'w',
         ContextualScope::Global,
         ImplementationStatus::Implemented,
     ),

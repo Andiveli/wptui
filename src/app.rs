@@ -570,9 +570,11 @@ impl App<'_> {
             return;
         }
         self.whatsapp_style_messages = next;
-        // Heights are keyed by width, but the previous viewport geometry is stale.
-        self.message_height_cache.mark_layout_changed();
-        self.message_list_state.viewport_anchor = None;
+        if matches!(self.selected_section, Section::Chats | Section::Communities) {
+            // Heights are keyed by width; keep just a hint from the old chat viewport.
+            self.message_height_cache.mark_layout_changed();
+            self.message_list_state.reflow_chat_layout();
+        }
     }
 
     pub(crate) fn toggle_composer_direction(&mut self) {
