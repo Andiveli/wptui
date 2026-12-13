@@ -967,12 +967,21 @@ mod connection_feedback_tests {
 
     use super::draw_with_plan;
     use crate::app::{
-        events::MediaRenderPlan, read_receipts::VisibilityPlan, test_support::TestApp,
+        events::MediaRenderPlan,
+        read_receipts::VisibilityPlan,
+        test_support::{FakeCommunityQuery, TestApp},
     };
 
     #[test]
     fn confirmed_connection_is_visible_in_the_inbox() {
         let mut app = TestApp::new();
+        let community_query = FakeCommunityQuery::default();
+        community_query
+            .results
+            .lock()
+            .unwrap()
+            .push_back(Err(whatsrust::CommunitiesError::BridgeUnavailable));
+        app.set_community_query(Box::new(community_query));
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         app.handle_whatsapp_event(whatsrust::Event::Connected);
         terminal
