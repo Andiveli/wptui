@@ -181,6 +181,84 @@ fn whatsapp_style_message_alignment_is_opt_in() {
 }
 
 #[test]
+fn whatsapp_message_layout_action_applies_immediately_and_persists() {
+    let unrelated = "# keep this comment\nmouse=disable\nnotifications=enable\ncustom=keep\n";
+    let mut app = TestApp::with_settings_and_ports(
+        Some(unrelated),
+        FixedClock::new(1_700_000_000),
+        RecordingNotifier::default(),
+    );
+    let chat: wr::JID = "alignment@example.test".to_owned().into();
+    for (id, text, sent, timestamp) in [
+        ("outgoing", "◊ outgoing", true, 1_700_000_000),
+        ("incoming", "◆ incoming", false, 1_700_000_001),
+    ] {
+        let mut message = crate::app::test_support::message(&chat, id, timestamp);
+        message.info.is_from_me = sent;
+        message.message = wr::MessageContent::Text(text.into());
+        app.add_message(message);
+    }
+    app.open_chat = Some(chat);
+    app.focus_pane = FocusPane::SectionRail;
+
+    let press = |app: &mut TestApp, key| {
+        app.on_terminal_event(Event::Key(KeyEvent::new(
+            KeyCode::Char(key),
+            KeyModifiers::NONE,
+        )));
+    };
+    let open_actions = |app: &mut TestApp, label: &str| {
+        press(app, ' ');
+        press(app, 'a');
+        let (rows, _) = app.contextual_menu.as_ref().expect("Space+a opens Actions");
+        let mut rows = rows.iter().filter(|row| row.display_shortcut == 'w');
+        let row = rows
+            .next()
+            .expect("Actions must offer the WhatsApp message layout on w");
+        assert!(rows.next().is_none(), "w must identify exactly one action");
+        assert_eq!(row.display_label, label);
+        assert_eq!(
+            row.row_style,
+            crate::app::contextual_actions::RowStyle::Enabled
+        );
+    };
+    let columns = |app: &mut TestApp| {
+        let (buffer, _) = draw(app, 80, 20);
+        ["◊", "◆"].map(|marker| {
+            (0..buffer.area.width)
+                .find(|&x| (0..buffer.area.height).any(|y| buffer[(x, y)].symbol() == marker))
+                .unwrap_or_else(|| panic!("missing painted message marker {marker}"))
+        })
+    };
+
+    let original = columns(&mut app);
+    let path = app.preferences_path.clone();
+    for (label, setting) in [
+        ("WhatsApp message layout: Off", "enable"),
+        ("WhatsApp message layout: On", "disable"),
+    ] {
+        open_actions(&mut app, label);
+        press(&mut app, 'w');
+        assert!(app.contextual_menu.is_none());
+        let painted = columns(&mut app);
+        if setting == "enable" {
+            assert!(
+                painted[0] > original[0],
+                "outgoing message must shift right"
+            );
+            assert_eq!(painted[1], original[1], "incoming message must stay left");
+        } else {
+            assert_eq!(painted, original, "disabling must restore the prior layout");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            format!("{unrelated}whatsapp_style_messages={setting}\n")
+        );
+    }
+    open_actions(&mut app, "WhatsApp message layout: Off");
+}
+
+#[test]
 fn whatsapp_style_preserves_clipped_link_hits_and_gutter() {
     let mut app = TestApp::with_settings_and_ports(
         Some("whatsapp_style_messages=enable\n"),
