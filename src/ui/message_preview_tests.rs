@@ -117,11 +117,12 @@ fn draw_with_picker(
 
 #[test]
 fn whatsapp_style_message_alignment_is_opt_in() {
-    for (settings, enabled) in [
-        (None, false),
-        (Some("whatsapp_style_messages=disable\n"), false),
-        (Some("whatsapp_style_messages=invalid\n"), false),
-        (Some("whatsapp_style_messages=enable\n"), true),
+    for (settings, enabled, width) in [
+        (None, false, 80),
+        (Some("whatsapp_style_messages=disable\n"), false, 80),
+        (Some("whatsapp_style_messages=invalid\n"), false, 80),
+        (Some("whatsapp_style_messages=enable\n"), true, 80),
+        (Some("whatsapp_style_messages=enable\n"), true, 8),
     ] {
         let mut app = TestApp::with_settings_and_ports(
             settings,
@@ -152,7 +153,6 @@ fn whatsapp_style_message_alignment_is_opt_in() {
             });
         }
         app.open_chat = Some(chat);
-        let width = 80;
         let (buffer, _) = draw(&mut app, width, 20);
         for (name, marker, sent) in [("outgoing", "◊", true), ("incoming", "◆", false)] {
             let id: wr::MessageId = name.to_owned().into();
@@ -178,6 +178,61 @@ fn whatsapp_style_message_alignment_is_opt_in() {
             }
         }
     }
+}
+
+#[test]
+fn whatsapp_style_preserves_clipped_link_hits_and_gutter() {
+    let mut app = TestApp::with_settings_and_ports(
+        Some("whatsapp_style_messages=enable\n"),
+        FixedClock::new(1_700_000_000),
+        RecordingNotifier::default(),
+    );
+    let chat: wr::JID = "alignment@example.test".to_owned().into();
+    let url = "https://example.test/path";
+    let mut message = crate::app::test_support::message(&chat, "outgoing", 1_700_000_000);
+    message.info.is_from_me = true;
+    message.message =
+        wr::MessageContent::Text(format!("{}\n[anchor]({url})", "wrap ".repeat(50)).into());
+    app.add_message(message);
+    app.open_chat = Some(chat);
+
+    let viewport = Rect::new(7, 3, 32, 4);
+    let gutter_color = Color::Rgb(8, 16, 24);
+    let mut terminal = Terminal::new(TestBackend::new(50, 10)).unwrap();
+    terminal
+        .draw(|frame| {
+            frame
+                .buffer_mut()
+                .set_style(viewport, ratatui::style::Style::default().bg(gutter_color));
+            super::render_messages_with_plan(
+                frame,
+                &mut app,
+                &mut MediaRenderPlan::default(),
+                &mut VisibilityPlan::default(),
+                viewport,
+            );
+        })
+        .unwrap();
+    let message = &app.mouse_hit_map.messages[0];
+    assert_eq!(message.area.top(), viewport.top());
+    assert_eq!(message.area.bottom(), viewport.bottom());
+    assert!(message.area.left() > viewport.left());
+    assert_eq!(message.area.right(), viewport.right());
+
+    let buffer = terminal.backend().buffer();
+    for y in viewport.top()..viewport.bottom() {
+        assert_eq!(buffer[(viewport.left(), y)].bg, gutter_color);
+    }
+    let mut hits: Vec<_> = app.mouse_hit_map.urls.iter().collect();
+    hits.sort_by_key(|hit| (hit.area.y, hit.area.x));
+    let mut painted = String::new();
+    for hit in hits {
+        assert_eq!(hit.id, message.id);
+        assert_eq!(hit.url, url);
+        assert_eq!(hit.area.intersection(message.area), hit.area);
+        painted.push_str(buffer[(hit.area.x, hit.area.y)].symbol());
+    }
+    assert_eq!(painted, "anchor");
 }
 
 fn colored_run(buffer: &ratatui::buffer::Buffer, color: Color) -> Vec<u16> {

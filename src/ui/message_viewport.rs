@@ -159,16 +159,16 @@ pub(super) fn render(
                 );
 
                 let buf_area = Rect::new(
-                    list_area.left(),
+                    message_area.x,
                     available_top,
-                    width as u16,
+                    message_area.width,
                     visible_buf_height,
                 );
 
                 if !buf_area.is_empty() {
                     let mut mapped_area = buf_area;
                     mapped_area.y = visible_buf_top;
-                    mapped_area.x = 0;
+                    mapped_area.x = message_offset;
 
                     let (inject_transmit, media_first_row, media_first_col) = match &item.message {
                         wr::MessageContent::File(data)

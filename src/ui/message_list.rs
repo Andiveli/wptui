@@ -225,9 +225,9 @@ pub(crate) enum MessageTextMode {
 
 impl MessageTextMode {
     pub(super) fn message_width(self, app: &App, width: usize) -> usize {
-        if self == Self::Chat && app.whatsapp_style_messages {
-            // Reserve a side gutter without reducing already narrow panes.
-            (width - width / 4).max(width.min(8))
+        if self == Self::Chat && app.whatsapp_style_messages && width > 1 {
+            // Keep at least one gutter column whenever the pane can show one.
+            width - (width / 4).max(1)
         } else {
             width
         }
