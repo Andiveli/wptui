@@ -45,6 +45,9 @@ type clientLifecycleState struct {
 	logoutCallbackActive bool
 	resetInProgress      bool
 	aliasLookupPaused    bool
+	linkedDial           *linkedConnection
+	socketFeedbackNext   uint64
+	socketFeedbackSent   uint64
 	aliasSync            contactAliasSyncState
 	chatReadRecovery     chatReadRecoveryState
 }
@@ -76,6 +79,7 @@ func (state *clientLifecycleState) reset() {
 	state.mu.Lock()
 	state.aliasSync.stop()
 	state.aliasLookupPaused = true
+	state.cancelLinkedConnectionLocked()
 	state.resetInProgress = true
 	state.stopChatReadRecoveryLocked()
 	state.logoutGeneration++
@@ -106,6 +110,7 @@ func (state *clientLifecycleState) retire(disconnect func(*whatsmeow.Client)) {
 	state.aliasSync.stop()
 	state.aliasLookupPaused = true
 	retiredClient := state.client
+	state.cancelLinkedConnectionLocked()
 	if retiredClient == nil {
 		state.mu.Unlock()
 		return
@@ -144,6 +149,9 @@ func (state *clientLifecycleState) beginLogout() (logoutReservation, bool) {
 	}
 	state.aliasLookupPaused = true
 	state.aliasSync.stop()
+	if state.linkedDial != nil && !state.linkedDial.established {
+		state.cancelLinkedConnectionLocked()
+	}
 	reservation.generation = state.logoutGeneration
 	reservation.done = make(chan struct{})
 	state.logoutDone = reservation.done
@@ -267,10 +275,9 @@ func C_Connect(handler C.QrCallback, data unsafe.Pointer) {
 		}
 		return
 	}
-	if err := clientSnapshot.Connect(); err != nil && !clientSnapshot.IsLoggedIn() {
-		LOG_WARN("Could not establish the WhatsApp connection")
-		dispatchConnectionStatusFor(clientSnapshot, EventTypeConnectionOffline)
-	}
+	lifecycleState.startLinkedConnection(clientSnapshot, clientSnapshot.BackgroundEventCtx, clientSnapshot.ConnectContext, func() {
+		dispatchConnectionStatusEvent(EventTypeConnectionOffline)
+	})
 }
 
 //export C_PairPhone

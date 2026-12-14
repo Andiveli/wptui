@@ -49,6 +49,7 @@ impl CallbackTranslator<*const CEvent> for Event {
             EventType::Connected => Event::Connected,
             EventType::ConnectionOffline => Event::ConnectionOffline,
             EventType::SessionInvalidated => Event::SessionInvalidated,
+            EventType::ConnectionConfirmed => Event::ConnectionConfirmed,
             EventType::ContactAliasesUpdated => Event::ContactAliasesUpdated,
             EventType::ChatTyping => {
                 let typing = unsafe { &*(event.data as *const CChatTypingEvent) };
@@ -172,7 +173,7 @@ mod tests {
 
     #[test]
     fn payloadless_connection_events_translate_from_stable_wire_ids() {
-        for kind in [5, 13, 14] {
+        for kind in [5, 13, 14, 15] {
             let raw = CEvent {
                 event_type: kind,
                 data: std::ptr::null(),
@@ -183,6 +184,7 @@ mod tests {
                 (5, Event::Connected)
                     | (13, Event::ConnectionOffline)
                     | (14, Event::SessionInvalidated)
+                    | (15, Event::ConnectionConfirmed)
             ));
         }
     }

@@ -17,7 +17,7 @@ func dispatchEventFamily(rawEvt any, client *whatsmeow.Client, dispatchViewOnce 
 		dispatchConnectionFamily(client)
 	case *events.Disconnected:
 		lifecycleState.stopSavedAliasLookupFor(client)
-		dispatchConnectionStatusFor(client, EventTypeConnectionOffline)
+		dispatchSocketConnectionFeedback(&lifecycleState, client, client.IsConnected, false, dispatchConnectionStatusEvent)
 	case *events.LoggedOut:
 		dispatchConnectionStatusFor(client, EventTypeSessionInvalidated)
 	case *events.ConnectFailure, *events.TemporaryBan, *events.ClientOutdated,

@@ -57,6 +57,12 @@ impl App<'_> {
     }
 
     pub(crate) fn handle_logout_result(&mut self, status: wr::LogoutStatus) -> bool {
+        if matches!(
+            status,
+            wr::LogoutStatus::LocalOnly | wr::LogoutStatus::Failed
+        ) {
+            self.mark_whatsapp_offline(false);
+        }
         match status {
             wr::LogoutStatus::LoggedOut | wr::LogoutStatus::NotLoggedIn => {
                 self.finish_logout();

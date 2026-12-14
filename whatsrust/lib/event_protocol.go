@@ -16,4 +16,5 @@ const (
 	EventTypeChatTyping            = 12
 	EventTypeConnectionOffline     = 13
 	EventTypeSessionInvalidated    = 14
+	EventTypeConnectionConfirmed   = 15
 )

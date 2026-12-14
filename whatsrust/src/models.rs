@@ -154,6 +154,7 @@ pub enum Event {
     Connected,
     ConnectionOffline,
     SessionInvalidated,
+    ConnectionConfirmed,
     ContactAliasesUpdated,
     ChatTyping {
         chat: JID,

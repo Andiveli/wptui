@@ -979,7 +979,7 @@ mod connection_feedback_tests {
         connection_feedback::ConnectionFeedback,
         events::MediaRenderPlan,
         read_receipts::VisibilityPlan,
-        test_support::{FakeCommunityQuery, TestApp},
+        test_support::{FakeCommunityQuery, TestApp, message},
     };
 
     #[test]
@@ -992,16 +992,34 @@ mod connection_feedback_tests {
             .unwrap()
             .push_back(Err(whatsrust::CommunitiesError::BridgeUnavailable));
         app.set_community_query(Box::new(community_query));
-        assert!(app.handle_whatsapp_event(Event::Connected));
+        assert!(app.handle_whatsapp_event(Event::ConnectionConfirmed));
         assert_eq!(draw_inbox(&mut app).1, "WhatsApp: Connected");
+        // Presence readiness still refreshes the inbox, but cannot claim a connection.
+        assert!(app.handle_whatsapp_event(Event::ConnectionOffline));
+        assert!(!app.handle_whatsapp_event(Event::Connected));
+        assert_eq!(
+            draw_inbox(&mut app).1,
+            "WhatsApp: Offline · showing local history"
+        );
     }
 
     #[test]
     fn inbox_distinguishes_connecting_offline_and_invalidated_without_hiding_history() {
-        let mut app = TestApp::new();
+        let directory = tempfile::tempdir().unwrap();
+        let chat = whatsrust::JID::from("15550000001@s.whatsapp.net".to_owned());
+        let mut cached = message(&chat, "cached-message", 1);
+        cached.message = whatsrust::MessageContent::Text("Cached message".into());
+        {
+            let app = TestApp::with_database(directory.path());
+            app.db_handler.add_message(&cached);
+        }
+        let mut app = TestApp::with_database(directory.path());
+        app.load_data_from_db();
+        app.open_chat_by_jid(chat);
         let now = Instant::now();
         app.connection_feedback = Some(ConnectionFeedback::connecting(now));
         let (body, footer) = draw_inbox(&mut app);
+        assert!(body.contains("Cached message"), "{body}");
         assert_eq!(footer, "WhatsApp: Connecting…");
 
         assert!(app.handle_whatsapp_event(Event::ConnectionOffline));
@@ -1011,10 +1029,16 @@ mod connection_feedback_tests {
 
         assert!(app.handle_whatsapp_event(Event::SessionInvalidated));
         assert!(!app.handle_whatsapp_event(Event::ConnectionOffline));
+        assert!(!app.handle_whatsapp_event(Event::ConnectionConfirmed));
         assert!(!app.handle_whatsapp_event(Event::Connected));
         let (invalidated_body, footer) = draw_inbox(&mut app);
         assert_eq!(invalidated_body, body);
         assert_eq!(footer, "WhatsApp: Session ended · restart to link again");
+
+        drop(app);
+        let mut reopened = TestApp::with_database(directory.path());
+        reopened.load_data_from_db();
+        assert!(reopened.messages.contains_key(&cached.info.id));
     }
 
     #[test]
@@ -1030,6 +1054,24 @@ mod connection_feedback_tests {
             draw_inbox(&mut app).1,
             "WhatsApp: Offline · showing local history"
         );
+    }
+
+    #[test]
+    fn retryable_explicit_logout_clears_connected_footer() {
+        for result in [
+            whatsrust::LogoutStatus::LocalOnly,
+            whatsrust::LogoutStatus::Failed,
+        ] {
+            let mut app = TestApp::new();
+            app.connection_feedback = Some(ConnectionFeedback::Connected);
+            app.logout_in_progress = true;
+            assert!(app.handle_whatsapp_event(Event::LogoutResult(result)));
+            assert!(!app.should_quit);
+            assert_eq!(
+                draw_inbox(&mut app).1,
+                "WhatsApp: Offline · showing local history"
+            );
+        }
     }
 
     fn draw_inbox(app: &mut TestApp) -> (String, String) {

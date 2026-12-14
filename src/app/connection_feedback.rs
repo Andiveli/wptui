@@ -42,3 +42,19 @@ impl ConnectionFeedback {
         }
     }
 }
+
+impl super::App<'_> {
+    pub(crate) fn mark_whatsapp_offline(&mut self, invalidated: bool) -> bool {
+        let state = if invalidated
+            || self.connection_feedback == Some(ConnectionFeedback::RelinkRequired)
+        {
+            ConnectionFeedback::RelinkRequired
+        } else {
+            ConnectionFeedback::Offline
+        };
+        let changed = self.connection_feedback != Some(state);
+        self.connection_feedback = Some(state);
+        self.set_read_receipt_readiness(super::read_receipts::Readiness::Disconnected);
+        changed
+    }
+}

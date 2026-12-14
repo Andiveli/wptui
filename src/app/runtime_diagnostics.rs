@@ -248,6 +248,7 @@ impl RuntimeDiagnostics {
                 whatsrust::Event::AppStateSyncComplete
                 | whatsrust::Event::ArchiveChanged
                 | whatsrust::Event::Connected
+                | whatsrust::Event::ConnectionConfirmed
                 | whatsrust::Event::ConnectionOffline
                 | whatsrust::Event::SessionInvalidated
                 | whatsrust::Event::ContactAliasesUpdated

@@ -26,9 +26,6 @@ pub(crate) fn run(app: &mut App<'_>, phone: Option<String>) -> rusqlite::Result<
         |data| qr2term::print_qr(data).unwrap(),
         |code| println!("Pairing code: {}", code),
     )?;
-    app.connection_feedback = Some(super::connection_feedback::ConnectionFeedback::connecting(
-        std::time::Instant::now(),
-    ));
     info!("Initializing terminal UI while waiting for WhatsApp confirmation");
     crate::app::runtime_loop::run(app, download_worker);
     Ok(())
@@ -64,6 +61,9 @@ fn start_lifecycle(
     let download_worker = app.take_media_download_worker();
 
     info!("Connecting to WhatsApp Web");
+    app.connection_feedback = Some(super::connection_feedback::ConnectionFeedback::connecting(
+        std::time::Instant::now(),
+    ));
     let qr_lifecycle_control = lifecycle_control.clone();
     lifecycle_control.connect(Box::new(move |qr| {
         present_qr(qr);

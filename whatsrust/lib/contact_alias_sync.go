@@ -223,6 +223,7 @@ func (state *clientLifecycleState) pauseSavedAliasLookupFor(client *whatsmeow.Cl
 	defer state.mu.Unlock()
 	if client != nil && state.client == client {
 		state.aliasLookupPaused = true
+		state.cancelLinkedConnectionLocked()
 		state.aliasSync.stop()
 	}
 }

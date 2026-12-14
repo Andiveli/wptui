@@ -102,26 +102,25 @@ pub(crate) fn handle(app: &mut App<'_>, event: wr::Event) -> bool {
             true
         }
         wr::Event::ConnectionOffline | wr::Event::SessionInvalidated => {
-            let invalidated = matches!(event, wr::Event::SessionInvalidated);
-            let state = if invalidated
-                || app.connection_feedback == Some(ConnectionFeedback::RelinkRequired)
-            {
-                ConnectionFeedback::RelinkRequired
-            } else {
-                ConnectionFeedback::Offline
-            };
-            let changed = app.connection_feedback != Some(state);
-            app.connection_feedback = Some(state);
-            app.set_read_receipt_readiness(crate::app::read_receipts::Readiness::Disconnected);
-            changed
+            app.mark_whatsapp_offline(matches!(event, wr::Event::SessionInvalidated))
         }
-        wr::Event::Connected => {
+        wr::Event::ConnectionConfirmed => {
             // A late signal cannot supersede server-confirmed invalidation. A new
             // application startup is required to pair the replacement session.
             if app.connection_feedback == Some(ConnectionFeedback::RelinkRequired) {
                 return false;
             }
+            let changed = app.connection_feedback != Some(ConnectionFeedback::Connected);
             app.connection_feedback = Some(ConnectionFeedback::Connected);
+            changed
+        }
+        wr::Event::Connected => {
+            if app
+                .connection_feedback
+                .is_some_and(|state| state != ConnectionFeedback::Connected)
+            {
+                return false;
+            }
             app.set_read_receipt_readiness(crate::app::read_receipts::Readiness::Connected);
             // Own names are available from the authenticated store even before
             // group metadata is queryable; a partial refresh must not hide

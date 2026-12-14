@@ -28,15 +28,47 @@ func dispatchConnectionStatusFor(client *whatsmeow.Client, kind uint8) {
 	lifecycleState.dispatchConnectedFor(client, func() { dispatchConnectionStatusEvent(kind) })
 }
 
+// Recheck the transport before forwarding async socket callbacks. An old
+// Connected on a dead socket and an old Disconnected after the socket has come
+// back are not evidence about the current connection.
+func dispatchSocketConnectionFeedback(
+	state *clientLifecycleState, client *whatsmeow.Client, socketUp func() bool,
+	confirmed bool, emit func(uint8),
+) bool {
+	state.mu.Lock()
+	if !state.allowsConnectedLocked(client) {
+		state.mu.Unlock()
+		return false
+	}
+	state.socketFeedbackNext++
+	version := state.socketFeedbackNext
+	state.mu.Unlock()
+
+	if socketUp() != confirmed {
+		return false
+	}
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if !state.allowsConnectedLocked(client) || version <= state.socketFeedbackSent {
+		return false
+	}
+	state.socketFeedbackSent = version
+	kind := uint8(EventTypeConnectionOffline)
+	if confirmed {
+		kind = EventTypeConnectionConfirmed
+	}
+	emit(kind)
+	return true
+}
+
+// Only the upstream authenticated event can confirm the connection. Presence
+// is a separate capability (for example, it needs a push name).
 func dispatchConnectionFamily(client *whatsmeow.Client) {
-	confirmed := false
-	if !dispatchConnectedIfCurrent(&lifecycleState, client, client.SendPresence, func() {
-		// Presence may have been in flight while the transport disconnected.
-		if client.IsLoggedIn() {
-			dispatchConnectedEvent()
-			confirmed = true
-		}
-	}, LOG_WARN) || !confirmed {
+	up := func() bool { return client.IsConnected() && client.IsLoggedIn() }
+	if !dispatchSocketConnectionFeedback(&lifecycleState, client, up, true, dispatchConnectionStatusEvent) {
+		return
+	}
+	if !dispatchConnectedIfCurrent(&lifecycleState, client, client.SendPresence, dispatchConnectedEvent, LOG_WARN) {
 		return
 	}
 	if client.Store == nil || client.Store.Contacts == nil || client.Store.LIDs == nil {
