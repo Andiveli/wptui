@@ -28,6 +28,7 @@ pub mod composer_input_mapping;
 pub mod composer_input_paste;
 pub mod composer_integration;
 pub(crate) mod composer_preview;
+pub(crate) mod connection_feedback;
 pub mod contact_avatars;
 pub mod contact_info;
 pub mod contact_source_port;
@@ -286,6 +287,7 @@ pub struct App<'a> {
     pub status_composition: StatusCompositionState,
 
     pub history_sync_percent: Option<u8>,
+    pub(crate) connection_feedback: Option<connection_feedback::ConnectionFeedback>,
     pub selected_presence: SelectedPresence,
     chat_typing: chat_typing::ChatTyping,
     pub(crate) presence_subscription: Box<dyn PresenceSubscriptionPort>,

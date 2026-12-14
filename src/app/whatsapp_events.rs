@@ -1,3 +1,4 @@
+use super::connection_feedback::ConnectionFeedback;
 use super::{App, Chat, MessageAction, MessageActionKind, actions::Section};
 use crate::app::chat_store::write_port::PersistChat;
 use whatsrust as wr;
@@ -100,7 +101,27 @@ pub(crate) fn handle(app: &mut App<'_>, event: wr::Event) -> bool {
             app.refresh_contact_aliases();
             true
         }
+        wr::Event::ConnectionOffline | wr::Event::SessionInvalidated => {
+            let invalidated = matches!(event, wr::Event::SessionInvalidated);
+            let state = if invalidated
+                || app.connection_feedback == Some(ConnectionFeedback::RelinkRequired)
+            {
+                ConnectionFeedback::RelinkRequired
+            } else {
+                ConnectionFeedback::Offline
+            };
+            let changed = app.connection_feedback != Some(state);
+            app.connection_feedback = Some(state);
+            app.set_read_receipt_readiness(crate::app::read_receipts::Readiness::Disconnected);
+            changed
+        }
         wr::Event::Connected => {
+            // A late signal cannot supersede server-confirmed invalidation. A new
+            // application startup is required to pair the replacement session.
+            if app.connection_feedback == Some(ConnectionFeedback::RelinkRequired) {
+                return false;
+            }
+            app.connection_feedback = Some(ConnectionFeedback::Connected);
             app.set_read_receipt_readiness(crate::app::read_receipts::Readiness::Connected);
             // Own names are available from the authenticated store even before
             // group metadata is queryable; a partial refresh must not hide

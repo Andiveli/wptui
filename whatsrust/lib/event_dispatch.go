@@ -17,6 +17,12 @@ func dispatchEventFamily(rawEvt any, client *whatsmeow.Client, dispatchViewOnce 
 		dispatchConnectionFamily(client)
 	case *events.Disconnected:
 		lifecycleState.stopSavedAliasLookupFor(client)
+		dispatchConnectionStatusFor(client, EventTypeConnectionOffline)
+	case *events.LoggedOut:
+		dispatchConnectionStatusFor(client, EventTypeSessionInvalidated)
+	case *events.ConnectFailure, *events.TemporaryBan, *events.ClientOutdated,
+		*events.StreamReplaced, *events.CATRefreshError:
+		dispatchConnectionStatusFor(client, EventTypeConnectionOffline)
 	case *events.Presence:
 		dispatchPresenceFamily(evt, client)
 	case *events.ChatPresence:

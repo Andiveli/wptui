@@ -37,6 +37,17 @@ func dispatchConnectedEvent() {
 	})
 }
 
+// Connection state is payload-free: upstream reasons and session data stay in Go.
+func dispatchConnectionStatusEvent(kind uint8) {
+	if eventHandler.callback == nil {
+		return
+	}
+	C.callConnectionEventCallback(eventHandler, &C.Event{
+		kind: C.uint8_t(kind),
+		data: nil,
+	})
+}
+
 // A confirmed mapping only signals Rust to read local contacts; no PN/LID
 // or display name crosses the event payload boundary.
 func dispatchContactAliasesUpdatedEvent() {

@@ -389,6 +389,11 @@ Or request a pairing code using an international-format phone number:
 wp-tui --phone +1234567890
 ```
 
+The footer shows whether WhatsApp is connecting, connected, or offline. Offline
+chats show local history; seeing those chats does not mean WhatsApp is connected.
+If WhatsApp ends the linked session, the footer asks you to restart and link again.
+You do not need to delete your chat history to relink.
+
 Check for and install the latest stable release when using a standalone binary:
 
 ```bash

@@ -14,4 +14,6 @@ const (
 	EventTypeArchiveChanged        = 10
 	EventTypeContactAliasesUpdated = 11
 	EventTypeChatTyping            = 12
+	EventTypeConnectionOffline     = 13
+	EventTypeSessionInvalidated    = 14
 )

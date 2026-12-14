@@ -279,6 +279,8 @@ pub(super) enum EventType {
     ArchiveChanged = 10,
     ContactAliasesUpdated = 11,
     ChatTyping = 12,
+    ConnectionOffline = 13,
+    SessionInvalidated = 14,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, FromRepr)]

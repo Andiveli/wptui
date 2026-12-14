@@ -86,7 +86,13 @@ pub fn draw_with_plan(
     let content_area = frame.area();
     // Establish the canvas before composing widgets, never recolor rendered cells.
     frame.buffer_mut().set_style(content_area, app.theme.base());
-    let (filter_area, body_area) = chat_filter_areas(content_area, show_chat_filter_header(app));
+    let mut inbox_area = content_area;
+    if let Some(status) = app.connection_feedback.filter(|_| content_area.height > 0) {
+        inbox_area.height -= 1;
+        let footer = Rect::new(content_area.x, inbox_area.bottom(), content_area.width, 1);
+        frame.render_widget(Paragraph::new(status.label()), footer);
+    }
+    let (filter_area, body_area) = chat_filter_areas(inbox_area, show_chat_filter_header(app));
     if let Some(area) = filter_area {
         render_chat_filters(frame, app, area);
     }
@@ -965,8 +971,12 @@ mod action_notice_tests {
 mod connection_feedback_tests {
     use ratatui::{Terminal, backend::TestBackend};
 
+    use std::time::{Duration, Instant};
+    use whatsrust::Event;
+
     use super::draw_with_plan;
     use crate::app::{
+        connection_feedback::ConnectionFeedback,
         events::MediaRenderPlan,
         read_receipts::VisibilityPlan,
         test_support::{FakeCommunityQuery, TestApp},
@@ -982,21 +992,64 @@ mod connection_feedback_tests {
             .unwrap()
             .push_back(Err(whatsrust::CommunitiesError::BridgeUnavailable));
         app.set_community_query(Box::new(community_query));
+        assert!(app.handle_whatsapp_event(Event::Connected));
+        assert_eq!(draw_inbox(&mut app).1, "WhatsApp: Connected");
+    }
+
+    #[test]
+    fn inbox_distinguishes_connecting_offline_and_invalidated_without_hiding_history() {
+        let mut app = TestApp::new();
+        let now = Instant::now();
+        app.connection_feedback = Some(ConnectionFeedback::connecting(now));
+        let (body, footer) = draw_inbox(&mut app);
+        assert_eq!(footer, "WhatsApp: Connecting…");
+
+        assert!(app.handle_whatsapp_event(Event::ConnectionOffline));
+        let (offline_body, footer) = draw_inbox(&mut app);
+        assert_eq!(offline_body, body);
+        assert_eq!(footer, "WhatsApp: Offline · showing local history");
+
+        assert!(app.handle_whatsapp_event(Event::SessionInvalidated));
+        assert!(!app.handle_whatsapp_event(Event::ConnectionOffline));
+        assert!(!app.handle_whatsapp_event(Event::Connected));
+        let (invalidated_body, footer) = draw_inbox(&mut app);
+        assert_eq!(invalidated_body, body);
+        assert_eq!(footer, "WhatsApp: Session ended · restart to link again");
+    }
+
+    #[test]
+    fn unconfirmed_connection_becomes_offline_at_the_deadline() {
+        let mut app = TestApp::new();
+        let now = Instant::now();
+        let mut feedback = ConnectionFeedback::connecting(now);
+        assert!(!feedback.expire(now + Duration::from_secs(14)));
+        assert!(feedback.expire(now + Duration::from_secs(15)));
+        assert!(feedback.deadline().is_none());
+        app.connection_feedback = Some(feedback);
+        assert_eq!(
+            draw_inbox(&mut app).1,
+            "WhatsApp: Offline · showing local history"
+        );
+    }
+
+    fn draw_inbox(app: &mut TestApp) -> (String, String) {
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
-        app.handle_whatsapp_event(whatsrust::Event::Connected);
         terminal
             .draw(|frame| {
                 draw_with_plan(
                     frame,
-                    &mut app,
+                    app,
                     &mut MediaRenderPlan::default(),
                     &mut VisibilityPlan::default(),
                 );
             })
             .unwrap();
         let buffer = terminal.backend().buffer();
+        let body = (0..23)
+            .flat_map(|y| (0..80).map(move |x| buffer[(x, y)].symbol()))
+            .collect();
         let footer: String = (0..80).map(|x| buffer[(x, 23)].symbol()).collect();
-        assert_eq!(footer.trim_end(), "WhatsApp: Connected");
+        (body, footer.trim_end().to_owned())
     }
 }
 

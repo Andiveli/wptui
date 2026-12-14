@@ -152,6 +152,8 @@ pub enum Event {
         is_from_me: bool,
     },
     Connected,
+    ConnectionOffline,
+    SessionInvalidated,
     ContactAliasesUpdated,
     ChatTyping {
         chat: JID,

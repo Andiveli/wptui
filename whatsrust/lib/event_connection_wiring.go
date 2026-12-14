@@ -23,8 +23,20 @@ func dispatchConnectedIfCurrent(
 	return delivered
 }
 
+func dispatchConnectionStatusFor(client *whatsmeow.Client, kind uint8) {
+	// The same client lifecycle guard applies to all UI connection notifications.
+	lifecycleState.dispatchConnectedFor(client, func() { dispatchConnectionStatusEvent(kind) })
+}
+
 func dispatchConnectionFamily(client *whatsmeow.Client) {
-	if !dispatchConnectedIfCurrent(&lifecycleState, client, client.SendPresence, dispatchConnectedEvent, LOG_WARN) {
+	confirmed := false
+	if !dispatchConnectedIfCurrent(&lifecycleState, client, client.SendPresence, func() {
+		// Presence may have been in flight while the transport disconnected.
+		if client.IsLoggedIn() {
+			dispatchConnectedEvent()
+			confirmed = true
+		}
+	}, LOG_WARN) || !confirmed {
 		return
 	}
 	if client.Store == nil || client.Store.Contacts == nil || client.Store.LIDs == nil {

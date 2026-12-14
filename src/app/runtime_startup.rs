@@ -26,7 +26,10 @@ pub(crate) fn run(app: &mut App<'_>, phone: Option<String>) -> rusqlite::Result<
         |data| qr2term::print_qr(data).unwrap(),
         |code| println!("Pairing code: {}", code),
     )?;
-    info!("Connected, initializing terminal UI");
+    app.connection_feedback = Some(super::connection_feedback::ConnectionFeedback::connecting(
+        std::time::Instant::now(),
+    ));
+    info!("Initializing terminal UI while waiting for WhatsApp confirmation");
     crate::app::runtime_loop::run(app, download_worker);
     Ok(())
 }

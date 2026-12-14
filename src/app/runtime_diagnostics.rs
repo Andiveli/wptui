@@ -248,6 +248,8 @@ impl RuntimeDiagnostics {
                 whatsrust::Event::AppStateSyncComplete
                 | whatsrust::Event::ArchiveChanged
                 | whatsrust::Event::Connected
+                | whatsrust::Event::ConnectionOffline
+                | whatsrust::Event::SessionInvalidated
                 | whatsrust::Event::ContactAliasesUpdated
                 | whatsrust::Event::SyncProgress(_) => 6,
                 whatsrust::Event::ChatTyping { .. } => 4,

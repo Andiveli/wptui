@@ -47,6 +47,8 @@ impl CallbackTranslator<*const CEvent> for Event {
                 reaction_event_from_ffi(&*(event.data as *const CReactionEvent))
             },
             EventType::Connected => Event::Connected,
+            EventType::ConnectionOffline => Event::ConnectionOffline,
+            EventType::SessionInvalidated => Event::SessionInvalidated,
             EventType::ContactAliasesUpdated => Event::ContactAliasesUpdated,
             EventType::ChatTyping => {
                 let typing = unsafe { &*(event.data as *const CChatTypingEvent) };
@@ -166,6 +168,23 @@ mod tests {
             Event::ChatTyping { chat, sender, composing: true }
                 if chat.0.as_ref() == "123@g.us" && sender.0.as_ref() == "456@lid"
         ));
+    }
+
+    #[test]
+    fn payloadless_connection_events_translate_from_stable_wire_ids() {
+        for kind in [5, 13, 14] {
+            let raw = CEvent {
+                event_type: kind,
+                data: std::ptr::null(),
+            };
+            let event = unsafe { Event::to_rust(&raw) };
+            assert!(matches!(
+                (kind, event),
+                (5, Event::Connected)
+                    | (13, Event::ConnectionOffline)
+                    | (14, Event::SessionInvalidated)
+            ));
+        }
     }
 
     #[test]

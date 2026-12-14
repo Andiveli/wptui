@@ -31,6 +31,8 @@ func TestEventTypeConstantsAreOwnedByEventProtocol(t *testing.T) {
 		"EventTypeArchiveChanged",
 		"EventTypeContactAliasesUpdated",
 		"EventTypeChatTyping",
+		"EventTypeConnectionOffline",
+		"EventTypeSessionInvalidated",
 	} {
 		if !strings.Contains(string(protocolSource), constant) {
 			t.Fatalf("event_protocol.go must own %s", constant)
@@ -56,6 +58,8 @@ func TestEventTypeValuesRemainStable(t *testing.T) {
 		{"archive changed", EventTypeArchiveChanged, 10},
 		{"contact aliases updated", EventTypeContactAliasesUpdated, 11},
 		{"chat typing", EventTypeChatTyping, 12},
+		{"connection offline", EventTypeConnectionOffline, 13},
+		{"session invalidated", EventTypeSessionInvalidated, 14},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.got != tt.want {

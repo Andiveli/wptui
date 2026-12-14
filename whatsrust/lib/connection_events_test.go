@@ -16,6 +16,8 @@ func TestConnectionEventDispatchKeepsCallbackGuardAndKinds(t *testing.T) {
 		"func dispatchConnectedEvent()",
 		"if eventHandler.callback == nil",
 		"kind: C.uint8_t(EventTypeConnected)",
+		"func dispatchConnectionStatusEvent(kind uint8)",
+		"kind: C.uint8_t(kind)",
 		"func emitLogoutResult(status uint8)",
 		"kind: C.uint8_t(EventTypeLogoutResult)",
 		"C.free(unsafe.Pointer(payload))",
@@ -33,7 +35,9 @@ func TestConnectionEventDispatchLeavesMainHandlerAsRouter(t *testing.T) {
 	}
 	body := string(source)
 	for _, expected := range []string{
-		"dispatchConnectedIfCurrent(&lifecycleState, client, client.SendPresence, dispatchConnectedEvent, LOG_WARN)",
+		"dispatchConnectedIfCurrent(&lifecycleState, client, client.SendPresence, func() {",
+		"if client.IsLoggedIn() {\n\t\t\tdispatchConnectedEvent()",
+		"}, LOG_WARN) || !confirmed",
 		"handleConnected(sendPresence, func()",
 		"state.dispatchConnectedFor(client, connected)",
 	} {

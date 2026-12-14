@@ -267,8 +267,9 @@ func C_Connect(handler C.QrCallback, data unsafe.Pointer) {
 		}
 		return
 	}
-	if err := clientSnapshot.Connect(); err != nil {
-		panic(err)
+	if err := clientSnapshot.Connect(); err != nil && !clientSnapshot.IsLoggedIn() {
+		LOG_WARN("Could not establish the WhatsApp connection")
+		dispatchConnectionStatusFor(clientSnapshot, EventTypeConnectionOffline)
 	}
 }
 

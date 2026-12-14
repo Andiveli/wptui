@@ -176,6 +176,7 @@ fn with_dirs_and_picker_and_ports(
         timeline: unread_messages::Timeline::default(),
         metadata: HashMap::new(),
         history_sync_percent: None,
+        connection_feedback: None,
         selected_presence: SelectedPresence::default(),
         chat_typing: Default::default(),
         presence_subscription: Box::new(

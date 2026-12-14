@@ -261,6 +261,9 @@ pub(crate) fn run(app: &mut App<'_>, mut download_worker: DownloadWorker) {
         let monotonic_now = std::time::Instant::now();
         let timeout = [
             app.selected_presence.redraw_after(now),
+            app.connection_feedback
+                .and_then(super::connection_feedback::ConnectionFeedback::deadline)
+                .map(|deadline| deadline.saturating_duration_since(monotonic_now)),
             app.sticker_deadline()
                 .map(|deadline| deadline.saturating_duration_since(monotonic_now)),
             app.chat_typing
@@ -346,7 +349,11 @@ pub(crate) fn run(app: &mut App<'_>, mut download_worker: DownloadWorker) {
         let now = std::time::Instant::now();
         let sticker_changed = app.advance_visible_stickers(now);
         let typing_changed = app.chat_typing.expire(app.open_chat.as_ref(), now);
-        if should_draw || sticker_changed || typing_changed {
+        let connection_changed = app
+            .connection_feedback
+            .as_mut()
+            .is_some_and(|state| state.expire(now));
+        if should_draw || sticker_changed || typing_changed || connection_changed {
             app.runtime_diagnostics.record_should_draw();
             let started = app.runtime_diagnostics.draw_started();
             let mut media_render_plan = MediaRenderPlan::default();
