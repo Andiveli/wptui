@@ -996,7 +996,7 @@ mod connection_feedback_tests {
         assert_eq!(draw_inbox(&mut app).1, "WhatsApp: Connected");
         // Presence readiness still refreshes the inbox, but cannot claim a connection.
         assert!(app.handle_whatsapp_event(Event::ConnectionOffline));
-        assert!(!app.handle_whatsapp_event(Event::Connected));
+        assert!(app.handle_whatsapp_event(Event::Connected));
         assert_eq!(
             draw_inbox(&mut app).1,
             "WhatsApp: Offline · showing local history"

@@ -17,7 +17,9 @@ func dispatchEventFamily(rawEvt any, client *whatsmeow.Client, dispatchViewOnce 
 		dispatchConnectionFamily(client)
 	case *events.Disconnected:
 		lifecycleState.stopSavedAliasLookupFor(client)
-		dispatchSocketConnectionFeedback(&lifecycleState, client, client.IsConnected, false, dispatchConnectionStatusEvent)
+		dispatchSocketConnectionFeedback(&lifecycleState, client, client.IsConnected, func() bool {
+			return confirmWhatsAppTransport(client)
+		}, false, dispatchConnectionStatusEvent)
 	case *events.LoggedOut:
 		dispatchConnectionStatusFor(client, EventTypeSessionInvalidated)
 	case *events.ConnectFailure, *events.TemporaryBan, *events.ClientOutdated,

@@ -35,7 +35,9 @@ func TestConnectionEventDispatchLeavesMainHandlerAsRouter(t *testing.T) {
 	}
 	body := string(source)
 	for _, expected := range []string{
-		"dispatchSocketConnectionFeedback(&lifecycleState, client, up, true, dispatchConnectionStatusEvent)",
+		"go dispatchSocketConnectionFeedback(&lifecycleState, client, client.IsConnected, func() bool {",
+		"return confirmWhatsAppTransport(client)",
+		"client.TryFetchPrivacySettings(ctx, true)",
 		"dispatchConnectedIfCurrent(&lifecycleState, client, client.SendPresence, dispatchConnectedEvent, LOG_WARN)",
 		"handleConnected(sendPresence, func()",
 		"state.dispatchConnectedFor(client, connected)",

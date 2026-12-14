@@ -115,10 +115,7 @@ pub(crate) fn handle(app: &mut App<'_>, event: wr::Event) -> bool {
             changed
         }
         wr::Event::Connected => {
-            if app
-                .connection_feedback
-                .is_some_and(|state| state != ConnectionFeedback::Connected)
-            {
+            if app.connection_feedback == Some(ConnectionFeedback::RelinkRequired) {
                 return false;
             }
             app.set_read_receipt_readiness(crate::app::read_receipts::Readiness::Connected);

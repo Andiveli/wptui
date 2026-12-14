@@ -1,6 +1,11 @@
 package main
 
-import "go.mau.fi/whatsmeow"
+import (
+	"context"
+	"time"
+
+	"go.mau.fi/whatsmeow"
+)
 
 // Check before presence and again under the lifecycle lock immediately before
 // the UI event: disconnect may happen while SendPresence is in flight.
@@ -32,7 +37,7 @@ func dispatchConnectionStatusFor(client *whatsmeow.Client, kind uint8) {
 // Connected on a dead socket and an old Disconnected after the socket has come
 // back are not evidence about the current connection.
 func dispatchSocketConnectionFeedback(
-	state *clientLifecycleState, client *whatsmeow.Client, socketUp func() bool,
+	state *clientLifecycleState, client *whatsmeow.Client, socketUp func() bool, confirm func() bool,
 	confirmed bool, emit func(uint8),
 ) bool {
 	state.mu.Lock()
@@ -44,7 +49,13 @@ func dispatchSocketConnectionFeedback(
 	version := state.socketFeedbackNext
 	state.mu.Unlock()
 
-	if socketUp() != confirmed {
+	if confirmed {
+		if !socketUp() || confirm == nil || !confirm() || !socketUp() {
+			return false
+		}
+	} else if socketUp() && (confirm == nil || (confirm() && socketUp())) {
+		// Treat a late loss notification as stale only if the replacement
+		// socket can already complete an authenticated server request.
 		return false
 	}
 	state.mu.Lock()
@@ -61,13 +72,20 @@ func dispatchSocketConnectionFeedback(
 	return true
 }
 
-// Only the upstream authenticated event can confirm the connection. Presence
-// is a separate capability (for example, it needs a push name).
+// Connected has no socket identity and IsLoggedIn can outlive its socket. Require
+// a fresh authenticated server response, not a cached setting or login flag.
+// This read-only probe does not export the settings or depend on presence.
+func confirmWhatsAppTransport(client *whatsmeow.Client) bool {
+	ctx, cancel := context.WithTimeout(client.BackgroundEventCtx, 5*time.Second)
+	defer cancel()
+	_, err := client.TryFetchPrivacySettings(ctx, true)
+	return err == nil
+}
+
 func dispatchConnectionFamily(client *whatsmeow.Client) {
-	up := func() bool { return client.IsConnected() && client.IsLoggedIn() }
-	if !dispatchSocketConnectionFeedback(&lifecycleState, client, up, true, dispatchConnectionStatusEvent) {
-		return
-	}
+	go dispatchSocketConnectionFeedback(&lifecycleState, client, client.IsConnected, func() bool {
+		return confirmWhatsAppTransport(client)
+	}, true, dispatchConnectionStatusEvent)
 	if !dispatchConnectedIfCurrent(&lifecycleState, client, client.SendPresence, dispatchConnectedEvent, LOG_WARN) {
 		return
 	}
