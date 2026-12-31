@@ -13,13 +13,13 @@ pub enum MessageActionPersistence {
 }
 
 pub(super) fn record(db: &mut Connection, action: &MessageAction) -> MessageActionPersistence {
-    schema::prepare_legacy_forwarding_schema(db);
     let kind = action_kind(&action.kind);
     let replacement = match &action.kind {
         MessageActionKind::Edit { replacement } => Some(replacement.as_ref()),
         MessageActionKind::Delete => None,
     };
     let _write_lock = DATABASE_WRITE_LOCK.lock().unwrap();
+    schema::prepare_legacy_forwarding_schema(db);
     let transaction = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .unwrap();
@@ -230,5 +230,52 @@ fn action_kind(kind: &MessageActionKind) -> u8 {
     match kind {
         MessageActionKind::Edit { .. } => 0,
         MessageActionKind::Delete => 1,
+    }
+}
+
+#[cfg(test)]
+mod race_repro {
+    use super::*;
+    use std::sync::{Arc, Barrier};
+    use std::time::Duration;
+
+    // The queue writer holds DATABASE_WRITE_LOCK and an EXCLUSIVE SQLite lock
+    // (large history batch) for longer than busy_timeout. Recording an action
+    // on another connection must wait for the writer instead of panicking with
+    // "database is locked" in the schema check.
+    #[test]
+    fn record_waits_for_writer_holding_exclusive_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("race.db");
+        let mut db = super::super::open_database(&path);
+        super::super::schema::initialize(&db, crate::app::DELETED_MESSAGE_TEXT);
+
+        let ready = Arc::new(Barrier::new(2));
+        let ready_writer = ready.clone();
+        let writer_path = path.clone();
+        let writer = std::thread::spawn(move || {
+            let _write_lock = DATABASE_WRITE_LOCK.lock().unwrap();
+            let mut conn = super::super::open_database(&writer_path);
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Exclusive)
+                .unwrap();
+            ready_writer.wait();
+            std::thread::sleep(Duration::from_secs(3));
+            tx.commit().unwrap();
+        });
+        ready.wait();
+
+        let action = MessageAction {
+            action_id: "a1".into(),
+            target_message_id: "target".into(),
+            chat: wr::JID::from("chat@example.test".to_owned()),
+            sender: wr::JID::from("chat@example.test".to_owned()),
+            kind: MessageActionKind::Delete,
+            occurred_at: 1,
+            arrival_order: 1,
+        };
+        let result = record(&mut db, &action);
+        writer.join().unwrap();
+        assert_eq!(result, MessageActionPersistence::Inserted);
     }
 }
